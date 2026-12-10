@@ -9,6 +9,7 @@ import '../../features/chat/presentation/screens/chat_room_screen.dart';
 import '../../features/chat/presentation/screens/chat_secondary_screens.dart';
 import '../../features/chat/presentation/screens/friends_screens.dart';
 import '../../features/chat/presentation/screens/group_management_screens.dart';
+import '../../features/chat/presentation/screens/video_call_screens.dart';
 import '../../features/community/presentation/screens/community_hub_screen.dart';
 import '../../features/feed/presentation/screens/comments_screen.dart';
 import '../../features/feed/presentation/screens/create_post_screen.dart';
@@ -169,6 +170,14 @@ final GoRouter appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, state) => PinnedBoardScreen(
         conversationId: state.pathParameters['conversationId']!,
+      ),
+    ),
+    GoRoute(
+      path: '/chat/call/:conversationId',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => VideoCallScreen(
+        conversationId: state.pathParameters['conversationId']!,
+        initialMode: state.uri.queryParameters['mode'] ?? 'outgoing',
       ),
     ),
     GoRoute(

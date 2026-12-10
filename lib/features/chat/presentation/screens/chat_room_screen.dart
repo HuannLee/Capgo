@@ -260,14 +260,10 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Gọi video nhóm (Chặng 3 WebRTC)',
+            tooltip: 'Gọi video nhóm',
             icon: const Icon(Icons.videocam_outlined),
             onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Tính năng Gọi video WebRTC sẽ được kích hoạt ở Chặng 3 (TV1-04).'),
-                ),
-              );
+              context.push('/chat/call/${widget.conversationId}');
             },
           ),
           IconButton(
