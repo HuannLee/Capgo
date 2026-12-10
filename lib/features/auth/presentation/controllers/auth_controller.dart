@@ -134,6 +134,10 @@ class AuthController extends Notifier<AuthState> {
     state = const AuthState();
   }
 
+  void updateCachedUser(UserProfile updated) {
+    state = state.copyWith(user: updated, clearError: true);
+  }
+
   Future<bool> deleteAccount() async {
     state = state.copyWith(isLoading: true, clearError: true);
     final result = await sl<DeleteAccountUseCase>()();
