@@ -7,9 +7,13 @@ import '../../features/auth/data/datasources/auth_remote_datasource.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/auth/domain/usecases/auth_usecases.dart';
+import '../../features/chat/data/datasources/call_local_datasource.dart';
 import '../../features/chat/data/datasources/chat_local_datasource.dart';
+import '../../features/chat/data/repositories/call_repository_impl.dart';
 import '../../features/chat/data/repositories/chat_repository_impl.dart';
+import '../../features/chat/domain/repositories/call_repository.dart';
 import '../../features/chat/domain/repositories/chat_repository.dart';
+import '../../features/chat/domain/usecases/call_usecases.dart';
 import '../../features/chat/domain/usecases/chat_usecases.dart';
 import '../../features/feed/data/datasources/feed_local_datasource.dart';
 import '../../features/feed/data/datasources/feed_remote_datasource.dart';
@@ -103,4 +107,16 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton(() => ManageMessagesUseCase(sl()));
   sl.registerLazySingleton(() => ManageGroupUseCase(sl()));
   sl.registerLazySingleton(() => ManageFriendsUseCase(sl()));
+
+  // Feature 03 (Chặng 3): Group Video Call WebRTC
+  sl.registerLazySingleton<CallLocalDataSource>(
+    () => CallLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton<CallRepository>(
+    () => CallRepositoryImpl(local: sl(), syncEngine: sl()),
+  );
+  sl.registerLazySingleton(() => StartCallUseCase(sl()));
+  sl.registerLazySingleton(() => EndCallUseCase(sl()));
+  sl.registerLazySingleton(() => RateCallUseCase(sl()));
+  sl.registerLazySingleton(() => GetCallHistoryUseCase(sl()));
 }

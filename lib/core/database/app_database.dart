@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 3;
+  static const int _dbVersion = 4;
 
   Database? _database;
 
@@ -72,6 +72,7 @@ class AppDatabase {
 
     await _createFeedSupportingTables(db);
     await _createChatTables(db);
+    await _createCallTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS schedule_events_local (
@@ -172,6 +173,9 @@ class AppDatabase {
     }
     if (oldVersion < 3) {
       await _createChatTables(db);
+    }
+    if (oldVersion < 4) {
+      await _createCallTables(db);
     }
   }
 
@@ -312,6 +316,25 @@ class AppDatabase {
     ''');
   }
 
+  Future<void> _createCallTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS call_sessions_local (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        conversation_title TEXT NOT NULL,
+        initiator_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        participant_ids_json TEXT NOT NULL DEFAULT '[]',
+        started_at TEXT NOT NULL,
+        ended_at TEXT,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        quality_rating INTEGER,
+        rating_feedback TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> clearAllUserData() async {
     final db = await database;
     for (final table in const [
@@ -327,6 +350,7 @@ class AppDatabase {
       'group_polls_local',
       'friendships_local',
       'friend_lists_local',
+      'call_sessions_local',
       'schedule_events_local',
       'courses_local',
       'deadlines_local',
