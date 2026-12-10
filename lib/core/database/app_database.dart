@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   Database? _database;
 
@@ -17,6 +17,7 @@ class AppDatabase {
       dbPath,
       version: _dbVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     return _database!;
   }
@@ -58,12 +59,18 @@ class AppDatabase {
         content TEXT NOT NULL,
         topic TEXT NOT NULL,
         visibility TEXT NOT NULL,
+        hashtags_json TEXT NOT NULL DEFAULT '[]',
+        image_urls_json TEXT NOT NULL DEFAULT '[]',
         likes_count INTEGER NOT NULL DEFAULT 0,
         comments_count INTEGER NOT NULL DEFAULT 0,
+        is_liked INTEGER NOT NULL DEFAULT 0,
+        is_saved INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
     ''');
+
+    await _createFeedSupportingTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS schedule_events_local (
@@ -146,12 +153,75 @@ class AppDatabase {
     ''');
   }
 
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      for (final sql in const [
+        "ALTER TABLE posts_local ADD COLUMN hashtags_json TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE posts_local ADD COLUMN image_urls_json TEXT NOT NULL DEFAULT '[]'",
+        'ALTER TABLE posts_local ADD COLUMN is_liked INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE posts_local ADD COLUMN is_saved INTEGER NOT NULL DEFAULT 0',
+      ]) {
+        try {
+          await db.execute(sql);
+        } catch (_) {
+          // Cột đã tồn tại
+        }
+      }
+      await _createFeedSupportingTables(db);
+    }
+  }
+
+  Future<void> _createFeedSupportingTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS post_comments_local (
+        id TEXT PRIMARY KEY,
+        post_id TEXT NOT NULL,
+        author_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        parent_id TEXT,
+        content TEXT NOT NULL,
+        likes_count INTEGER NOT NULL DEFAULT 0,
+        is_liked INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS notifications_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        target_route TEXT,
+        target_id TEXT,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS search_history_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        query TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> clearAllUserData() async {
     final db = await database;
     for (final table in const [
       'local_sync_queue',
       'profiles_local',
       'posts_local',
+      'post_comments_local',
+      'notifications_local',
+      'search_history_local',
       'schedule_events_local',
       'courses_local',
       'deadlines_local',
