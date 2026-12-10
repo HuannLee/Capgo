@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 6;
+  static const int _dbVersion = 7;
 
   Database? _database;
 
@@ -156,6 +156,7 @@ class AppDatabase {
         duration_seconds INTEGER NOT NULL,
         moves_count INTEGER NOT NULL,
         score INTEGER NOT NULL,
+        won INTEGER NOT NULL DEFAULT 1,
         updated_at TEXT NOT NULL
       )
     ''');
@@ -199,6 +200,15 @@ class AppDatabase {
         }
       }
       await _createFinanceTables(db);
+    }
+    if (oldVersion < 7) {
+      try {
+        await db.execute(
+          'ALTER TABLE game_scores_local ADD COLUMN won INTEGER NOT NULL DEFAULT 1',
+        );
+      } catch (_) {
+        // Cột đã tồn tại
+      }
     }
   }
 

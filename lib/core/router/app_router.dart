@@ -25,7 +25,11 @@ import '../../features/finance/presentation/screens/finance_overview_screen.dart
 import '../../features/finance/presentation/screens/finance_savings_recurring_screen.dart';
 import '../../features/finance/presentation/screens/transaction_form_screen.dart';
 import '../../features/finance/presentation/screens/transaction_history_screen.dart';
+import '../../features/games/presentation/screens/game_rules_screen.dart';
 import '../../features/games/presentation/screens/games_hub_screen.dart';
+import '../../features/games/presentation/screens/games_leaderboard_screen.dart';
+import '../../features/games/presentation/screens/sliding_puzzle_screen.dart';
+import '../../features/games/presentation/screens/xo_game_screen.dart';
 import '../../features/profile/presentation/screens/menu_screen.dart';
 import '../../features/study/presentation/screens/study_utilities_hub_screen.dart';
 import '../../features/testing_states/presentation/screens/testing_states_screen.dart';
@@ -264,6 +268,26 @@ final GoRouter appRouter = GoRouter(
       builder: (_, state) => FinanceGroupScreen(
         initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
       ),
+    ),
+    GoRoute(
+      path: '/games/leaderboard',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const GamesLeaderboardScreen(),
+    ),
+    GoRoute(
+      path: '/games/rules',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const GameRulesScreen(),
+    ),
+    GoRoute(
+      path: '/games/xo',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const XoGameScreen(),
+    ),
+    GoRoute(
+      path: '/games/puzzle',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const SlidingPuzzleScreen(),
     ),
     GoRoute(
       path: '/testing-states',
