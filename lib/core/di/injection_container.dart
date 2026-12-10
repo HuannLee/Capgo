@@ -35,6 +35,10 @@ import '../../features/games/data/datasources/games_remote_datasource.dart';
 import '../../features/games/data/repositories/games_repository_impl.dart';
 import '../../features/games/domain/repositories/games_repository.dart';
 import '../../features/games/domain/usecases/games_usecases.dart';
+import '../../features/profile/data/datasources/profile_local_datasource.dart';
+import '../../features/profile/data/repositories/profile_repository_impl.dart';
+import '../../features/profile/domain/repositories/profile_repository.dart';
+import '../../features/profile/domain/usecases/profile_usecases.dart';
 import '../ai/ocr_service.dart';
 import '../database/app_database.dart';
 import '../network/network_info.dart';
@@ -187,4 +191,19 @@ Future<void> setupLocator() async {
   );
   sl.registerLazySingleton(() => GetLeaderboardUseCase(sl()));
   sl.registerLazySingleton(() => RecordGameScoreUseCase(sl()));
+
+  // Feature 08 (TV3 Chặng 3): Profile, Privacy, Settings & Appearance
+  sl.registerLazySingleton<ProfileLocalDataSource>(
+    () => ProfileLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton<ProfileRepository>(
+    () => ProfileRepositoryImpl(local: sl(), syncEngine: sl()),
+  );
+  sl.registerLazySingleton(() => GetProfileBundleUseCase(sl()));
+  sl.registerLazySingleton(() => UpdateProfileUseCase(sl()));
+  sl.registerLazySingleton(() => UpdateStudentInfoUseCase(sl()));
+  sl.registerLazySingleton(() => UpdateSettingsUseCase(sl()));
+  sl.registerLazySingleton(() => ChangePasswordUseCase(sl()));
+  sl.registerLazySingleton(() => ManageSavedItemsUseCase(sl()));
+  sl.registerLazySingleton(() => ManageBlockedUsersUseCase(sl()));
 }

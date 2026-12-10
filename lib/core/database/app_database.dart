@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 7;
+  static const int _dbVersion = 8;
 
   Database? _database;
 
@@ -47,6 +47,15 @@ class AppDatabase {
         class_name TEXT NOT NULL,
         university TEXT NOT NULL,
         bio TEXT NOT NULL,
+        major TEXT NOT NULL DEFAULT 'Công nghệ thông tin',
+        cohort TEXT NOT NULL DEFAULT '2024 – 2028',
+        avatar_url TEXT,
+        theme_mode TEXT NOT NULL DEFAULT 'light',
+        font_scale TEXT NOT NULL DEFAULT 'medium',
+        reduce_motion INTEGER NOT NULL DEFAULT 0,
+        language TEXT NOT NULL DEFAULT 'vi',
+        privacy_settings_json TEXT NOT NULL DEFAULT '{"profile_visibility":"everyone","show_school_major":true,"show_email":false,"show_online":true,"filter_stranger_messages":true}',
+        notification_settings_json TEXT NOT NULL DEFAULT '{"push_enabled":true,"messages":true,"friend_requests":true,"comments":true,"study_reminders":true,"sound":true,"class_remind_minutes":15,"deadline_remind_days":1,"daily_repeat":true}',
         updated_at TEXT NOT NULL
       )
     ''');
@@ -74,6 +83,7 @@ class AppDatabase {
     await _createChatTables(db);
     await _createCallTables(db);
     await _createCommunityTables(db);
+    await _createProfileTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS schedule_events_local (
@@ -209,6 +219,26 @@ class AppDatabase {
       } catch (_) {
         // Cột đã tồn tại
       }
+    }
+    if (oldVersion < 8) {
+      for (final sql in const [
+        "ALTER TABLE profiles_local ADD COLUMN major TEXT NOT NULL DEFAULT 'Công nghệ thông tin'",
+        "ALTER TABLE profiles_local ADD COLUMN cohort TEXT NOT NULL DEFAULT '2024 – 2028'",
+        'ALTER TABLE profiles_local ADD COLUMN avatar_url TEXT',
+        "ALTER TABLE profiles_local ADD COLUMN theme_mode TEXT NOT NULL DEFAULT 'light'",
+        "ALTER TABLE profiles_local ADD COLUMN font_scale TEXT NOT NULL DEFAULT 'medium'",
+        'ALTER TABLE profiles_local ADD COLUMN reduce_motion INTEGER NOT NULL DEFAULT 0',
+        "ALTER TABLE profiles_local ADD COLUMN language TEXT NOT NULL DEFAULT 'vi'",
+        '''ALTER TABLE profiles_local ADD COLUMN privacy_settings_json TEXT NOT NULL DEFAULT '{"profile_visibility":"everyone","show_school_major":true,"show_email":false,"show_online":true,"filter_stranger_messages":true}' ''',
+        '''ALTER TABLE profiles_local ADD COLUMN notification_settings_json TEXT NOT NULL DEFAULT '{"push_enabled":true,"messages":true,"friend_requests":true,"comments":true,"study_reminders":true,"sound":true,"class_remind_minutes":15,"deadline_remind_days":1,"daily_repeat":true}' ''',
+      ]) {
+        try {
+          await db.execute(sql);
+        } catch (_) {
+          // Cột đã tồn tại
+        }
+      }
+      await _createProfileTables(db);
     }
   }
 
@@ -608,6 +638,35 @@ class AppDatabase {
     ''');
   }
 
+  Future<void> _createProfileTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS blocked_users_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        blocked_user_id TEXT NOT NULL,
+        blocked_name TEXT NOT NULL,
+        blocked_username TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(user_id, blocked_user_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS saved_items_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        item_type TEXT NOT NULL,
+        reference_id TEXT,
+        title TEXT NOT NULL,
+        subtitle TEXT,
+        url TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> clearSocialSessionCache() async {
     final db = await database;
     for (final table in const [
@@ -666,6 +725,8 @@ class AppDatabase {
       'debt_records_local',
       'documents_local',
       'game_scores_local',
+      'blocked_users_local',
+      'saved_items_local',
     ]) {
       await db.delete(table);
     }
