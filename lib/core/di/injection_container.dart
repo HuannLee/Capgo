@@ -30,6 +30,11 @@ import '../../features/finance/data/datasources/finance_local_datasource.dart';
 import '../../features/finance/data/repositories/finance_repository_impl.dart';
 import '../../features/finance/domain/repositories/finance_repository.dart';
 import '../../features/finance/domain/usecases/finance_usecases.dart';
+import '../../features/games/data/datasources/games_local_datasource.dart';
+import '../../features/games/data/datasources/games_remote_datasource.dart';
+import '../../features/games/data/repositories/games_repository_impl.dart';
+import '../../features/games/domain/repositories/games_repository.dart';
+import '../../features/games/domain/usecases/games_usecases.dart';
 import '../ai/ocr_service.dart';
 import '../database/app_database.dart';
 import '../network/network_info.dart';
@@ -164,4 +169,22 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton(() => ManageSavingsUseCase(sl()));
   sl.registerLazySingleton(() => ManageRecurringUseCase(sl()));
   sl.registerLazySingleton(() => ManageGroupFinanceUseCase(sl()));
+
+  // Feature 07 (TV3 Chặng 2): Entertainment Hub & Minigames
+  sl.registerLazySingleton<GamesLocalDataSource>(
+    () => GamesLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton<GamesRemoteDataSource>(
+    () => GamesRemoteDataSourceImpl(),
+  );
+  sl.registerLazySingleton<GamesRepository>(
+    () => GamesRepositoryImpl(
+      local: sl(),
+      remote: sl(),
+      networkInfo: sl(),
+      syncEngine: sl(),
+    ),
+  );
+  sl.registerLazySingleton(() => GetLeaderboardUseCase(sl()));
+  sl.registerLazySingleton(() => RecordGameScoreUseCase(sl()));
 }
