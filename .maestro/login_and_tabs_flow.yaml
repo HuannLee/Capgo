@@ -1,0 +1,14 @@
+appId: vn.udn.vku.capgo
+---
+- launchApp:
+    clearState: true
+- assertVisible: "CapGo"
+- tapOn:
+    id: "login_demo_button"
+- assertVisible: "Chào buổi sáng"
+- tapOn: "Tiện ích"
+- assertVisible: "Tiện ích sinh viên"
+- tapOn: "Giải trí"
+- assertVisible: "Your break. Your pace."
+- tapOn: "Menu"
+- assertVisible: "Đăng xuất"

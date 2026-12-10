@@ -1,0 +1,55 @@
+name: capgo
+description: "CapGo - Student Super-App for Learning, Campus Community, Finance & Games (VKU Capstone)"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.6.1
+  get_it: ^8.0.3
+  go_router: ^14.8.1
+  fpdart: ^1.1.1
+  equatable: ^2.0.7
+  supabase_flutter: ^2.8.4
+  flutter_secure_storage: ^9.2.4
+  sqflite: ^2.4.2
+  path: ^1.9.1
+  path_provider: ^2.1.5
+  connectivity_plus: ^6.1.3
+  uuid: ^4.5.1
+  intl: any
+  google_fonts: ^6.2.1
+
+  # On-Device AI (Week 11) & Camera
+  google_mlkit_text_recognition: ^0.14.0
+  google_mlkit_barcode_scanning: ^0.13.0
+  camera: ^0.11.1
+  image_picker: ^1.1.2
+
+  # PDF, Files, QR, Notifications, Audio, WebRTC
+  file_picker: ^9.2.0
+  pdfx: ^2.8.0
+  pdf: ^3.11.3
+  printing: ^5.14.2
+  qr_flutter: ^4.1.0
+  audioplayers: ^6.4.0
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+  flutter_webrtc: ^0.12.12
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  mocktail: ^1.0.4
+
+flutter:
+  uses-material-design: true

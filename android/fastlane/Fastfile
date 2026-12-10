@@ -1,0 +1,32 @@
+default_platform(:android)
+
+platform :android do
+  desc "Build signed Release APK (split-per-abi) for VKU Capstone Demo"
+  lane :capstone_apk do
+    sh("flutter clean")
+    sh("flutter pub get")
+    sh("flutter test")
+    sh("flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols")
+  end
+
+  desc "Build signed Android App Bundle (.aab) for Play Store Internal Track"
+  lane :beta do
+    gradle(task: "clean")
+    gradle(
+      task: "bundle",
+      build_type: "Release",
+      properties: {
+        "android.injected.signing.store.file" => ENV["KEYSTORE_PATH"],
+        "android.injected.signing.store.password" => ENV["KEYSTORE_PASSWORD"],
+        "android.injected.signing.key.alias" => ENV["KEY_ALIAS"],
+        "android.injected.signing.key.password" => ENV["KEY_PASSWORD"]
+      }
+    )
+    upload_to_play_store(
+      track: "internal",
+      aab: "../build/app/outputs/bundle/release/app-release.aab",
+      skip_upload_metadata: true,
+      skip_upload_screenshots: true
+    )
+  end
+end

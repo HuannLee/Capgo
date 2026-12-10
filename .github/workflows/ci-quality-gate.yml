@@ -1,0 +1,23 @@
+name: Mobile CI Quality Gate
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - name: Install Dependencies
+        run: flutter pub get
+      - name: Static Code Analysis
+        run: flutter analyze --fatal-infos
+      - name: Execute Unit & Widget Test Suite
+        run: flutter test --coverage
