@@ -1,0 +1,350 @@
+import 'package:fpdart/fpdart.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/constants/env_config.dart';
+import '../../../../core/errors/failures.dart';
+import '../../../../core/network/network_info.dart';
+import '../../../../core/sync/sync_engine.dart';
+import '../../domain/entities/feed_entities.dart';
+import '../../domain/repositories/feed_repository.dart';
+import '../datasources/feed_local_datasource.dart';
+import '../datasources/feed_remote_datasource.dart';
+import '../models/feed_models.dart';
+
+class FeedRepositoryImpl implements FeedRepository {
+  final FeedLocalDataSource _local;
+  final FeedRemoteDataSource _remote;
+  final NetworkInfo _networkInfo;
+  final SyncEngine _syncEngine;
+  final Uuid _uuid = const Uuid();
+
+  FeedRepositoryImpl({
+    required FeedLocalDataSource local,
+    required FeedRemoteDataSource remote,
+    required NetworkInfo networkInfo,
+    required SyncEngine syncEngine,
+  })  : _local = local,
+        _remote = remote,
+        _networkInfo = networkInfo,
+        _syncEngine = syncEngine;
+
+  String get _currentUserId {
+    if (EnvConfig.isSupabaseConfigured) {
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      if (uid != null) return uid;
+    }
+    return '00000000-0000-4000-8000-000000000001';
+  }
+
+  @override
+  Future<Either<Failure, List<FeedPost>>> getPosts({
+    String filter = 'all',
+  }) async {
+    try {
+      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      if (await _networkInfo.isConnected) {
+        try {
+          final remotePosts = await _remote.fetchPosts();
+          if (remotePosts.isNotEmpty) {
+            await _local.upsertPosts(remotePosts);
+          }
+        } catch (_) {
+          // Giữ cache local nếu remote tạm lỗi hoặc chưa có bảng
+        }
+      }
+      final localPosts = await _local.getPosts(filter: filter);
+      return Right(localPosts);
+    } catch (e) {
+      return Left(CacheFailure('Không thể tải bảng tin: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, FeedPost>> createPost({
+    required String authorId,
+    required String authorName,
+    required String content,
+    required String topic,
+    required List<String> hashtags,
+    required List<String> imagePaths,
+    required String visibility,
+  }) async {
+    try {
+      final post = FeedPostModel(
+        id: _uuid.v4(),
+        authorId: authorId.isEmpty ? _currentUserId : authorId,
+        authorName: authorName.isEmpty ? 'Nguyễn An' : authorName,
+        authorSubtitle: visibility == 'group'
+            ? topic
+            : (visibility == 'class' ? 'Lớp CNTT 24A' : 'Bạn bè'),
+        content: content,
+        topic: topic,
+        hashtags: hashtags,
+        imageUrls: imagePaths,
+        visibility: visibility,
+        likesCount: 0,
+        commentsCount: 0,
+        isLiked: false,
+        isSaved: false,
+        createdAt: DateTime.now(),
+      );
+      await _local.upsertPost(post);
+      await _syncEngine.enqueue(
+        tableName: 'posts',
+        recordId: post.id,
+        operation: SyncOperation.upsert,
+        payload: post.toSupabasePayload(),
+      );
+      return Right(post);
+    } catch (e) {
+      return Left(CacheFailure('Không thể lưu bài viết: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, FeedPost>> toggleLikePost(String postId) async {
+    try {
+      final existing = await _local.getPostById(postId);
+      if (existing == null) {
+        return const Left(CacheFailure('Không tìm thấy bài viết.'));
+      }
+      final nextLiked = !existing.isLiked;
+      final nextLikes = (existing.likesCount + (nextLiked ? 1 : -1))
+          .clamp(0, 999999);
+      final updated = FeedPostModel(
+        id: existing.id,
+        authorId: existing.authorId,
+        authorName: existing.authorName,
+        authorSubtitle: existing.authorSubtitle,
+        content: existing.content,
+        topic: existing.topic,
+        hashtags: existing.hashtags,
+        imageUrls: existing.imageUrls,
+        visibility: existing.visibility,
+        likesCount: nextLikes,
+        commentsCount: existing.commentsCount,
+        isLiked: nextLiked,
+        isSaved: existing.isSaved,
+        createdAt: existing.createdAt,
+      );
+      await _local.upsertPost(updated);
+      return Right(updated);
+    } catch (e) {
+      return Left(CacheFailure('Không thể cập nhật lượt thích: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, FeedPost>> toggleSavePost(String postId) async {
+    try {
+      final existing = await _local.getPostById(postId);
+      if (existing == null) {
+        return const Left(CacheFailure('Không tìm thấy bài viết.'));
+      }
+      final updated = FeedPostModel(
+        id: existing.id,
+        authorId: existing.authorId,
+        authorName: existing.authorName,
+        authorSubtitle: existing.authorSubtitle,
+        content: existing.content,
+        topic: existing.topic,
+        hashtags: existing.hashtags,
+        imageUrls: existing.imageUrls,
+        visibility: existing.visibility,
+        likesCount: existing.likesCount,
+        commentsCount: existing.commentsCount,
+        isLiked: existing.isLiked,
+        isSaved: !existing.isSaved,
+        createdAt: existing.createdAt,
+      );
+      await _local.upsertPost(updated);
+      return Right(updated);
+    } catch (e) {
+      return Left(CacheFailure('Không thể lưu bài viết: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> deletePost(String postId) async {
+    try {
+      await _local.deletePost(postId);
+      await _syncEngine.enqueue(
+        tableName: 'posts',
+        recordId: postId,
+        operation: SyncOperation.delete,
+        payload: {'id': postId},
+      );
+      return const Right(unit);
+    } catch (e) {
+      return Left(CacheFailure('Không thể xóa bài viết: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<PostComment>>> getComments(String postId) async {
+    try {
+      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      final list = await _local.getComments(postId);
+      return Right(list);
+    } catch (e) {
+      return Left(CacheFailure('Không thể tải bình luận: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, PostComment>> addComment({
+    required String postId,
+    required String authorId,
+    required String authorName,
+    required String content,
+    String? parentId,
+  }) async {
+    try {
+      final comment = PostCommentModel(
+        id: _uuid.v4(),
+        postId: postId,
+        authorId: authorId.isEmpty ? _currentUserId : authorId,
+        authorName: authorName.isEmpty ? 'Nguyễn An' : authorName,
+        parentId: parentId,
+        content: content,
+        likesCount: 0,
+        isLiked: false,
+        createdAt: DateTime.now(),
+      );
+      await _local.insertComment(comment);
+      await _syncEngine.enqueue(
+        tableName: 'post_comments',
+        recordId: comment.id,
+        operation: SyncOperation.upsert,
+        payload: comment.toSupabasePayload(),
+      );
+      return Right(comment);
+    } catch (e) {
+      return Left(CacheFailure('Không thể gửi bình luận: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, PostComment>> toggleLikeComment(
+    String commentId,
+  ) async {
+    try {
+      final existing = await _local.getCommentById(commentId);
+      if (existing == null) {
+        return const Left(CacheFailure('Không tìm thấy bình luận.'));
+      }
+      final nextLiked = !existing.isLiked;
+      final updated = PostCommentModel(
+        id: existing.id,
+        postId: existing.postId,
+        authorId: existing.authorId,
+        authorName: existing.authorName,
+        parentId: existing.parentId,
+        content: existing.content,
+        likesCount: (existing.likesCount + (nextLiked ? 1 : -1))
+            .clamp(0, 999999),
+        isLiked: nextLiked,
+        createdAt: existing.createdAt,
+      );
+      await _local.updateComment(updated);
+      return Right(updated);
+    } catch (e) {
+      return Left(CacheFailure('Không thể thả tim bình luận: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<AppNotification>>> getNotifications() async {
+    try {
+      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      if (await _networkInfo.isConnected) {
+        try {
+          final remoteList = await _remote.fetchNotifications();
+          if (remoteList.isNotEmpty) {
+            await _local.upsertNotifications(remoteList, _currentUserId);
+          }
+        } catch (_) {}
+      }
+      final items = await _local.getNotifications();
+      return Right(items);
+    } catch (e) {
+      return Left(CacheFailure('Không thể tải thông báo: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> markNotificationRead(String id) async {
+    try {
+      await _local.markNotificationRead(id);
+      return const Right(unit);
+    } catch (e) {
+      return Left(CacheFailure('Không thể cập nhật thông báo: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> markAllNotificationsRead() async {
+    try {
+      await _local.markAllNotificationsRead();
+      return const Right(unit);
+    } catch (e) {
+      return Left(CacheFailure('Không thể cập nhật thông báo: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<String>>> getSearchHistory() async {
+    try {
+      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      final items = await _local.getSearchHistory();
+      return Right(items);
+    } catch (e) {
+      return Left(CacheFailure('Không thể đọc lịch sử tìm kiếm: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> addSearchQuery(String query) async {
+    try {
+      await _local.addSearchQuery(query, _currentUserId);
+      return const Right(unit);
+    } catch (e) {
+      return Left(CacheFailure('Không thể lưu từ khóa tìm kiếm: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> removeSearchQuery(String query) async {
+    try {
+      await _local.removeSearchQuery(query);
+      return const Right(unit);
+    } catch (e) {
+      return Left(CacheFailure('Không thể xóa từ khóa tìm kiếm: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> clearSearchHistory() async {
+    try {
+      await _local.clearSearchHistory();
+      return const Right(unit);
+    } catch (e) {
+      return Left(CacheFailure('Không thể xóa lịch sử tìm kiếm: $e'));
+    }
+  }
+
+  @override
+  Future<Either<Failure, List<SearchResultItem>>> search({
+    required String query,
+    required SearchFilter filter,
+  }) async {
+    try {
+      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      final results = await _local.searchLocal(query: query, filter: filter);
+      return Right(results);
+    } catch (e) {
+      return Left(CacheFailure('Tìm kiếm thất bại: $e'));
+    }
+  }
+}
