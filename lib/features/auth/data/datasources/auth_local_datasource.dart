@@ -90,7 +90,7 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
     );
     if (rows.isEmpty) return null;
     final storedPass = rows.first['password_hash'] as String?;
-    if (storedPass != null && storedPass != password) {
+    if (storedPass == null || storedPass != password) {
       return null;
     }
     final user = UserProfileModel.fromJson(rows.first);
