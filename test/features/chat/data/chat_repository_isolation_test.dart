@@ -1,13 +1,10 @@
-import 'package:capgo/core/errors/failures.dart';
 import 'package:capgo/core/network/network_info.dart';
 import 'package:capgo/core/sync/sync_engine.dart';
 import 'package:capgo/features/chat/data/datasources/chat_local_datasource.dart';
 import 'package:capgo/features/chat/data/datasources/chat_remote_datasource.dart';
 import 'package:capgo/features/chat/data/models/chat_models.dart';
 import 'package:capgo/features/chat/data/repositories/chat_repository_impl.dart';
-import 'package:capgo/features/chat/domain/entities/chat_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockChatLocalDataSource extends Mock implements ChatLocalDataSource {}
