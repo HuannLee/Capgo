@@ -1,66 +1,277 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/empty_state_view.dart';
+import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../controllers/chat_controller.dart';
 
-/// Màn hình 03.01 - Danh sách tin nhắn (khung khởi tạo cho Luồng A).
-class ChatListScreen extends StatelessWidget {
+/// Màn hình 03.01 - Danh sách tin nhắn & 09.05 Empty state (khớp 100% Figma).
+class ChatListScreen extends ConsumerWidget {
   const ChatListScreen({super.key});
 
+  String _formatTime(DateTime dt) {
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(conversationsControllerProvider);
+    final friends = ref.watch(friendsControllerProvider);
+    final activePeers = friends.peers.where((p) => p.isOnline).toList();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tin nhắn'),
         actions: [
           IconButton(
-            tooltip: 'Khám phá bạn học & cộng đồng',
-            icon: const Icon(Icons.group_add_outlined),
-            onPressed: () => context.push('/community'),
+            tooltip: 'Tìm kiếm tin nhắn',
+            icon: const Icon(Icons.search),
+            onPressed: () => context.push('/chat/search'),
+          ),
+          IconButton(
+            tooltip: 'Bạn bè & Khám phá',
+            icon: const Icon(Icons.group_outlined),
+            onPressed: () => context.push('/chat/friends'),
+          ),
+          IconButton(
+            tooltip: 'Tin nhắn mới',
+            icon: const Icon(Icons.edit_square),
+            onPressed: () => context.push('/chat/new'),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: const [
-          Text(
-            'Những cuộc trò chuyện gần gũi.',
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-          ),
-          SizedBox(height: 12),
-          PaperCard(
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: AppColors.bgWarm,
-                child: Icon(Icons.groups_outlined, color: AppColors.primary),
-              ),
-              title: Text('Nhóm UI/UX',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('Linh: Mình gửi prototype nhé.'),
-              trailing: Text('09:20',
-                  style: TextStyle(fontSize: 11, color: AppColors.textHint)),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () =>
+            ref.read(conversationsControllerProvider.notifier).load(),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Những cuộc trò chuyện gần gũi.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
             ),
-          ),
-          SizedBox(height: 10),
-          PaperCard(
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: AppColors.successSurface,
-                child: Text('MA',
-                    style: TextStyle(
-                        color: AppColors.success, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            PaperCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              onTap: () => context.push('/chat/search'),
+              child: const Row(
+                children: [
+                  Icon(Icons.search, size: 18, color: AppColors.textHint),
+                  SizedBox(width: 8),
+                  Text(
+                    'Tìm người hoặc cuộc trò chuyện',
+                    style: TextStyle(color: AppColors.textHint, fontSize: 13),
+                  ),
+                ],
               ),
-              title: Text('Minh Anh',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('Bạn: Mình chọn style Paper & Coffee này nhé.'),
-              trailing: Text('09:16',
-                  style: TextStyle(fontSize: 11, color: AppColors.textHint)),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                ('all', 'Tất cả'),
+                ('unread', 'Chưa đọc'),
+                ('group', 'Nhóm'),
+              ].map((entry) {
+                final active = state.filter == entry.$1;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(entry.$2),
+                    selected: active,
+                    selectedColor: AppColors.primary,
+                    backgroundColor: AppColors.bgSoft,
+                    labelStyle: TextStyle(
+                      color: active ? Colors.white : AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                    onSelected: (_) => ref
+                        .read(conversationsControllerProvider.notifier)
+                        .load(filter: entry.$1),
+                  ),
+                );
+              }).toList(),
+            ),
+            if (activePeers.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Đang hoạt động',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 72,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: activePeers.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 14),
+                  itemBuilder: (_, idx) {
+                    final peer = activePeers[idx];
+                    final shortName = peer.fullName.split(' ').last;
+                    return GestureDetector(
+                      onTap: () => context.push('/chat/peer/${peer.peerId}'),
+                      child: Column(
+                        children: [
+                          Stack(
+                            children: [
+                              CircleAvatar(
+                                radius: 22,
+                                backgroundColor: AppColors.bgWarm,
+                                child: Text(
+                                  peer.fullName[0],
+                                  style: const TextStyle(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: Container(
+                                  width: 11,
+                                  height: 11,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.success,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                        color: Colors.white, width: 2),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(shortName, style: const TextStyle(fontSize: 11)),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Cuộc trò chuyện',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/chat/scheduled'),
+                  child: const Text(
+                    'Tin hẹn giờ',
+                    style: TextStyle(fontSize: 12, color: AppColors.primary),
+                  ),
+                ),
+              ],
+            ),
+            if (state.isLoading) ...[
+              const LoadingSkeleton(height: 72),
+              const SizedBox(height: 10),
+              const LoadingSkeleton(height: 72),
+            ] else if (state.conversations.isEmpty) ...[
+              EmptyStateView(
+                icon: Icons.chat_bubble_outline,
+                title: 'Chưa có cuộc trò chuyện nào',
+                subtitle:
+                    'Bắt đầu nhắn tin cùng bạn học hoặc tạo nhóm học tập mới.',
+                actionLabel: 'Tin nhắn mới',
+                onAction: () => context.push('/chat/new'),
+              ),
+            ] else
+              for (final conv in state.conversations) ...[
+                PaperCard(
+                  onTap: () => context.push('/chat/room/${conv.id}'),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: conv.isGroup
+                            ? AppColors.bgWarm
+                            : AppColors.successSurface,
+                        child: Icon(
+                          conv.isGroup
+                              ? Icons.groups_outlined
+                              : Icons.person_outline,
+                          color: conv.isGroup
+                              ? AppColors.primary
+                              : AppColors.success,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              conv.title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              conv.lastMessageText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            _formatTime(conv.lastMessageAt),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textHint,
+                            ),
+                          ),
+                          if (conv.unreadCount > 0) ...[
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${conv.unreadCount}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+          ],
+        ),
       ),
     );
   }

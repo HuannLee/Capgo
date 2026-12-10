@@ -14,8 +14,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _emailController = TextEditingController(text: 'demo@vku.udn.vn');
-  final _passwordController = TextEditingController(text: 'VkuCapstone2026!');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _rememberMe = true;
   bool _obscurePassword = true;
 
@@ -137,6 +137,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 key: const Key('login_email_field'),
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   hintText: 'nguyenan@example.com',
                 ),
@@ -151,6 +152,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 key: const Key('login_password_field'),
                 controller: _passwordController,
                 obscureText: _obscurePassword,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) {
+                  if (!authState.isLoading) _submit();
+                },
                 decoration: InputDecoration(
                   hintText: '••••••••••••',
                   suffixIcon: IconButton(

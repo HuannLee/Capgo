@@ -7,6 +7,10 @@ import '../../features/auth/data/datasources/auth_remote_datasource.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/auth/domain/usecases/auth_usecases.dart';
+import '../../features/chat/data/datasources/chat_local_datasource.dart';
+import '../../features/chat/data/repositories/chat_repository_impl.dart';
+import '../../features/chat/domain/repositories/chat_repository.dart';
+import '../../features/chat/domain/usecases/chat_usecases.dart';
 import '../../features/feed/data/datasources/feed_local_datasource.dart';
 import '../../features/feed/data/datasources/feed_remote_datasource.dart';
 import '../../features/feed/data/repositories/feed_repository_impl.dart';
@@ -83,4 +87,20 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton(() => MarkAllNotificationsReadUseCase(sl()));
   sl.registerLazySingleton(() => SearchFeedUseCase(sl()));
   sl.registerLazySingleton(() => ManageSearchHistoryUseCase(sl()));
+
+  // Feature 03: Chat, Group Tools & Friends
+  sl.registerLazySingleton<ChatLocalDataSource>(
+    () => ChatLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton<ChatRepository>(
+    () => ChatRepositoryImpl(local: sl(), syncEngine: sl()),
+  );
+  sl.registerLazySingleton(() => GetConversationsUseCase(sl()));
+  sl.registerLazySingleton(() => CreateDirectConversationUseCase(sl()));
+  sl.registerLazySingleton(() => CreateGroupUseCase(sl()));
+  sl.registerLazySingleton(() => SendMessageUseCase(sl()));
+  sl.registerLazySingleton(() => CreatePollUseCase(sl()));
+  sl.registerLazySingleton(() => ManageMessagesUseCase(sl()));
+  sl.registerLazySingleton(() => ManageGroupUseCase(sl()));
+  sl.registerLazySingleton(() => ManageFriendsUseCase(sl()));
 }

@@ -743,6 +743,12 @@ BEGIN
   END LOOP;
 END $$;
 
+-- Explicit schema & table grants (required for newer Supabase publishable keys)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
+
 -- 1. Profiles: authenticated users can read profiles; users manage own profile
 CREATE POLICY "Profiles readable by authenticated" ON public.profiles
   FOR SELECT TO authenticated USING (TRUE);

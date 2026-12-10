@@ -22,6 +22,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _acceptedTerms = true;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -117,7 +118,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 label: 'Mật khẩu *',
                 controller: _passwordController,
                 hint: 'Tạo mật khẩu từ 8 ký tự',
-                obscureText: true,
+                obscureText: _obscurePassword,
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
+                  onPressed: () {
+                    setState(() => _obscurePassword = !_obscurePassword);
+                  },
+                ),
               ),
               Row(
                 children: [
@@ -163,6 +176,7 @@ class _LabeledField extends StatelessWidget {
   final String hint;
   final bool obscureText;
   final TextInputType? keyboardType;
+  final Widget? suffixIcon;
 
   const _LabeledField({
     required this.label,
@@ -170,6 +184,7 @@ class _LabeledField extends StatelessWidget {
     required this.hint,
     this.obscureText = false,
     this.keyboardType,
+    this.suffixIcon,
   });
 
   @override
@@ -188,7 +203,10 @@ class _LabeledField extends StatelessWidget {
             controller: controller,
             obscureText: obscureText,
             keyboardType: keyboardType,
-            decoration: InputDecoration(hintText: hint),
+            decoration: InputDecoration(
+              hintText: hint,
+              suffixIcon: suffixIcon,
+            ),
           ),
         ],
       ),
