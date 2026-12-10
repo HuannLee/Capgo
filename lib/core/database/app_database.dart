@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 2;
+  static const int _dbVersion = 3;
 
   Database? _database;
 
@@ -71,6 +71,7 @@ class AppDatabase {
     ''');
 
     await _createFeedSupportingTables(db);
+    await _createChatTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS schedule_events_local (
@@ -169,6 +170,9 @@ class AppDatabase {
       }
       await _createFeedSupportingTables(db);
     }
+    if (oldVersion < 3) {
+      await _createChatTables(db);
+    }
   }
 
   Future<void> _createFeedSupportingTables(Database db) async {
@@ -213,6 +217,101 @@ class AppDatabase {
     ''');
   }
 
+  Future<void> _createChatTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS conversations_local (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        is_group INTEGER NOT NULL,
+        peer_id TEXT,
+        last_message_text TEXT,
+        last_message_at TEXT,
+        unread_count INTEGER NOT NULL DEFAULT 0,
+        permissions_json TEXT NOT NULL DEFAULT '{}',
+        require_approval INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS conversation_members_local (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        full_name TEXT NOT NULL,
+        class_name TEXT NOT NULL,
+        role TEXT NOT NULL,
+        status TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS messages_local (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        sender_id TEXT NOT NULL,
+        sender_name TEXT NOT NULL,
+        content TEXT,
+        message_type TEXT NOT NULL,
+        media_urls_json TEXT NOT NULL DEFAULT '[]',
+        file_name TEXT,
+        file_size_bytes INTEGER,
+        is_pinned INTEGER NOT NULL DEFAULT 0,
+        pin_category TEXT DEFAULT 'general',
+        scheduled_at TEXT,
+        is_sent INTEGER NOT NULL DEFAULT 1,
+        likes_count INTEGER NOT NULL DEFAULT 0,
+        is_liked INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS group_polls_local (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        creator_name TEXT NOT NULL,
+        question TEXT NOT NULL,
+        options_json TEXT NOT NULL,
+        allow_multiple INTEGER NOT NULL DEFAULT 0,
+        is_anonymous INTEGER NOT NULL DEFAULT 0,
+        closes_at TEXT,
+        is_closed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS friendships_local (
+        id TEXT PRIMARY KEY,
+        peer_id TEXT NOT NULL,
+        peer_name TEXT NOT NULL,
+        peer_username TEXT NOT NULL,
+        class_name TEXT NOT NULL,
+        major TEXT NOT NULL,
+        mutual_friends INTEGER NOT NULL DEFAULT 0,
+        common_courses TEXT NOT NULL DEFAULT '',
+        bio TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        is_online INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS friend_lists_local (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        member_ids_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> clearAllUserData() async {
     final db = await database;
     for (final table in const [
@@ -222,6 +321,12 @@ class AppDatabase {
       'post_comments_local',
       'notifications_local',
       'search_history_local',
+      'conversations_local',
+      'conversation_members_local',
+      'messages_local',
+      'group_polls_local',
+      'friendships_local',
+      'friend_lists_local',
       'schedule_events_local',
       'courses_local',
       'deadlines_local',

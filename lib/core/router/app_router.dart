@@ -5,6 +5,10 @@ import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/chat/presentation/screens/chat_list_screen.dart';
+import '../../features/chat/presentation/screens/chat_room_screen.dart';
+import '../../features/chat/presentation/screens/chat_secondary_screens.dart';
+import '../../features/chat/presentation/screens/friends_screens.dart';
+import '../../features/chat/presentation/screens/group_management_screens.dart';
 import '../../features/community/presentation/screens/community_hub_screen.dart';
 import '../../features/feed/presentation/screens/comments_screen.dart';
 import '../../features/feed/presentation/screens/create_post_screen.dart';
@@ -88,6 +92,84 @@ final GoRouter appRouter = GoRouter(
       path: '/feed/notifications',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, _) => const NotificationsScreen(),
+    ),
+    GoRoute(
+      path: '/chat/search',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const ChatSearchScreen(),
+    ),
+    GoRoute(
+      path: '/chat/new',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const NewMessageScreen(),
+    ),
+    GoRoute(
+      path: '/chat/create-group',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const CreateGroupScreen(),
+    ),
+    GoRoute(
+      path: '/chat/scheduled',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const ScheduledMessagesScreen(),
+    ),
+    GoRoute(
+      path: '/chat/friends',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const FriendsHubScreen(),
+    ),
+    GoRoute(
+      path: '/chat/peer/:peerId',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) =>
+          PeerProfileScreen(peerId: state.pathParameters['peerId']!),
+    ),
+    GoRoute(
+      path: '/chat/room/:conversationId',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) =>
+          ChatRoomScreen(conversationId: state.pathParameters['conversationId']!),
+    ),
+    GoRoute(
+      path: '/chat/group/:conversationId/info',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) =>
+          GroupInfoScreen(conversationId: state.pathParameters['conversationId']!),
+    ),
+    GoRoute(
+      path: '/chat/group/:conversationId/media',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => GroupSharedMediaScreen(
+        conversationId: state.pathParameters['conversationId']!,
+      ),
+    ),
+    GoRoute(
+      path: '/chat/group/:conversationId/members',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => GroupMembersScreen(
+        conversationId: state.pathParameters['conversationId']!,
+      ),
+    ),
+    GoRoute(
+      path: '/chat/group/:conversationId/permissions',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => GroupPermissionsScreen(
+        conversationId: state.pathParameters['conversationId']!,
+      ),
+    ),
+    GoRoute(
+      path: '/chat/group/:conversationId/polls',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => GroupPollsScreen(
+        conversationId: state.pathParameters['conversationId']!,
+      ),
+    ),
+    GoRoute(
+      path: '/chat/group/:conversationId/pinned',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => PinnedBoardScreen(
+        conversationId: state.pathParameters['conversationId']!,
+      ),
     ),
     GoRoute(
       path: '/finance',
