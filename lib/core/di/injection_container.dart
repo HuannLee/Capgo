@@ -9,6 +9,7 @@ import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/auth/domain/usecases/auth_usecases.dart';
 import '../../features/chat/data/datasources/call_local_datasource.dart';
 import '../../features/chat/data/datasources/chat_local_datasource.dart';
+import '../../features/chat/data/datasources/chat_remote_datasource.dart';
 import '../../features/chat/data/repositories/call_repository_impl.dart';
 import '../../features/chat/data/repositories/chat_repository_impl.dart';
 import '../../features/chat/domain/repositories/call_repository.dart';
@@ -101,8 +102,16 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton<ChatLocalDataSource>(
     () => ChatLocalDataSourceImpl(sl()),
   );
+  sl.registerLazySingleton<ChatRemoteDataSource>(
+    () => ChatRemoteDataSourceImpl(),
+  );
   sl.registerLazySingleton<ChatRepository>(
-    () => ChatRepositoryImpl(local: sl(), syncEngine: sl()),
+    () => ChatRepositoryImpl(
+      local: sl(),
+      syncEngine: sl(),
+      remote: sl(),
+      networkInfo: sl(),
+    ),
   );
   sl.registerLazySingleton(() => GetConversationsUseCase(sl()));
   sl.registerLazySingleton(() => CreateDirectConversationUseCase(sl()));

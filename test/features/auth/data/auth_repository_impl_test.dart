@@ -56,13 +56,19 @@ void main() {
     );
 
     when(() => mockNetworkInfo.isConnected).thenAnswer((_) async => true);
+    when(() => mockLocal.getCachedUser()).thenAnswer((_) async => null);
     when(() => mockLocal.cacheUser(any(), password: any(named: 'password')))
         .thenAnswer((_) async {});
+    when(() => mockLocal.clearSession()).thenAnswer((_) async {});
     when(() => mockLocal.seedDemoOfflineDataIfEmpty(any()))
         .thenAnswer((_) async {});
+    when(() => mockAppDatabase.clearSocialSessionCache())
+        .thenAnswer((_) async {});
+    when(() => mockRemote.logout()).thenAnswer((_) async {});
   });
 
-  test('1. đăng nhập remote thành công -> lưu cache local và trả về Right(user)',
+  test(
+      '1. đăng nhập remote tài khoản thật -> xóa cache cũ, lưu cache local và KHÔNG seed demo',
       () async {
     when(() => mockRemote.login(tEmail, tPassword))
         .thenAnswer((_) async => tUser);
@@ -74,8 +80,9 @@ void main() {
 
     expect(result, const Right<Failure, UserProfile>(tUser));
     verify(() => mockRemote.login(tEmail, tPassword)).called(1);
+    verify(() => mockAppDatabase.clearSocialSessionCache()).called(1);
     verify(() => mockLocal.cacheUser(tUser, password: tPassword)).called(1);
-    verify(() => mockLocal.seedDemoOfflineDataIfEmpty(tUser)).called(1);
+    verifyNever(() => mockLocal.seedDemoOfflineDataIfEmpty(any()));
   });
 
   test(
@@ -144,5 +151,41 @@ void main() {
 
     expect(result, const Right<Failure, UserProfile>(tUser));
     verify(() => mockLocal.verifyLocalAccount(tEmail, tPassword)).called(1);
+  });
+
+  test(
+      '6. đăng ký tài khoản thật -> dọn sạch cache xã hội cũ và KHÔNG seed dữ liệu demo',
+      () async {
+    when(
+      () => mockRemote.register(
+        fullName: tUser.fullName,
+        studentId: tUser.studentId,
+        className: tUser.className,
+        university: tUser.university,
+        email: tEmail,
+        password: tPassword,
+      ),
+    ).thenAnswer((_) async => tUser);
+
+    final result = await repository.register(
+      fullName: tUser.fullName,
+      studentId: tUser.studentId,
+      className: tUser.className,
+      university: tUser.university,
+      email: tEmail,
+      password: tPassword,
+    );
+
+    expect(result, const Right<Failure, UserProfile>(tUser));
+    verify(() => mockAppDatabase.clearSocialSessionCache()).called(1);
+    verifyNever(() => mockLocal.seedDemoOfflineDataIfEmpty(any()));
+  });
+
+  test('7. đăng xuất -> dọn sạch session và cache xã hội', () async {
+    final result = await repository.logout();
+
+    expect(result, const Right<Failure, Unit>(unit));
+    verify(() => mockLocal.clearSession()).called(1);
+    verify(() => mockAppDatabase.clearSocialSessionCache()).called(1);
   });
 }

@@ -481,6 +481,26 @@ class AppDatabase {
     ''');
   }
 
+  Future<void> clearSocialSessionCache() async {
+    final db = await database;
+    for (final table in const [
+      'local_sync_queue',
+      'posts_local',
+      'post_comments_local',
+      'notifications_local',
+      'search_history_local',
+      'conversations_local',
+      'conversation_members_local',
+      'messages_local',
+      'group_polls_local',
+      'friendships_local',
+      'friend_lists_local',
+      'call_sessions_local',
+    ]) {
+      await db.delete(table);
+    }
+  }
+
   Future<void> clearAllUserData() async {
     final db = await database;
     for (final table in const [
