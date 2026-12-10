@@ -45,12 +45,48 @@ class AuthRepositoryImpl implements AuthRepository {
     required String password,
     bool rememberMe = true,
   }) async {
+    final normalized = email.trim().toLowerCase();
+    final isDemo = normalized == AuthLocalDataSourceImpl.demoEmail &&
+        password == AuthLocalDataSourceImpl.demoPass;
+
     try {
       if (EnvConfig.isSupabaseConfigured && await _networkInfo.isConnected) {
-        final remoteUser = await _remote.login(email, password);
-        await _local.cacheUser(remoteUser, password: password);
-        await _local.seedDemoOfflineDataIfEmpty(remoteUser);
-        return Right(remoteUser);
+        try {
+          final remoteUser = await _remote.login(email, password);
+          if (isDemo) {
+            await _remote.seedDemoDataIfNeeded();
+          }
+          await _local.cacheUser(remoteUser, password: password);
+          await _local.seedDemoOfflineDataIfEmpty(remoteUser);
+          return Right(remoteUser);
+        } on AuthException {
+          if (!isDemo) rethrow;
+          // Nếu tài khoản demo chưa tồn tại trên Supabase -> tự đăng ký & seed dữ liệu mẫu
+          try {
+            final registeredUser = await _remote.register(
+              fullName: 'Nguyễn An',
+              studentId: 'SV240001',
+              className: 'CNTT 24A',
+              university: 'Đại học CNTT & TT Việt - Hàn (VKU)',
+              email: AuthLocalDataSourceImpl.demoEmail,
+              password: AuthLocalDataSourceImpl.demoPass,
+            );
+            if (_remote.hasActiveSession) {
+              await _remote.seedDemoDataIfNeeded();
+              await _local.cacheUser(registeredUser, password: password);
+              await _local.seedDemoOfflineDataIfEmpty(registeredUser);
+              return Right(registeredUser);
+            }
+          } catch (_) {
+            // Fallback sang tài khoản demo offline bên dưới nếu Confirm email còn bật
+          }
+          final fallbackDemo =
+              await _local.verifyLocalAccount(email, password);
+          if (fallbackDemo != null) {
+            return Right(fallbackDemo);
+          }
+          rethrow;
+        }
       }
 
       final localUser = await _local.verifyLocalAccount(email, password);

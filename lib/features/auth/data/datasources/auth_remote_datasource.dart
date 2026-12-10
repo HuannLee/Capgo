@@ -5,6 +5,7 @@ import '../../../../core/errors/exceptions.dart';
 import '../models/user_profile_model.dart';
 
 abstract class AuthRemoteDataSource {
+  bool get hasActiveSession;
   Future<UserProfileModel> login(String email, String password);
   Future<UserProfileModel> register({
     required String fullName,
@@ -14,6 +15,7 @@ abstract class AuthRemoteDataSource {
     required String email,
     required String password,
   });
+  Future<void> seedDemoDataIfNeeded();
   Future<void> resetPassword(String email);
   Future<void> logout();
   Future<void> deleteAccount();
@@ -21,6 +23,10 @@ abstract class AuthRemoteDataSource {
 
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   SupabaseClient get _client => Supabase.instance.client;
+
+  @override
+  bool get hasActiveSession =>
+      EnvConfig.isSupabaseConfigured && _client.auth.currentSession != null;
 
   @override
   Future<UserProfileModel> login(String email, String password) async {
@@ -97,6 +103,16 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       );
     } catch (e) {
       throw AuthException('Đăng ký thất bại: $e');
+    }
+  }
+
+  @override
+  Future<void> seedDemoDataIfNeeded() async {
+    if (!hasActiveSession) return;
+    try {
+      await _client.rpc('seed_capgo_demo_for_current_user');
+    } catch (_) {
+      // Bỏ qua nếu SQL seed chưa được chạy hoặc không cần thiết
     }
   }
 
