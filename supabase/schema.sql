@@ -796,44 +796,72 @@ CREATE POLICY "Friendships visible to participants" ON public.friendships
   USING (auth.uid() = requester_id OR auth.uid() = addressee_id)
   WITH CHECK (auth.uid() = requester_id OR auth.uid() = addressee_id);
 
--- 4. Group Chat, Polls & Video Calls (Member-scoped RLS)
+-- 4. Group Chat, Polls & Video Calls (Non-recursive Member-scoped RLS)
+CREATE OR REPLACE FUNCTION public.is_conversation_member(conv_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.conversation_members cm
+    WHERE cm.conversation_id = conv_id AND cm.user_id = auth.uid()
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_conversation_admin(conv_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.conversation_members cm
+    WHERE cm.conversation_id = conv_id
+      AND cm.user_id = auth.uid()
+      AND cm.role IN ('admin', 'moderator')
+  );
+$$;
+
+DROP POLICY IF EXISTS "Members view conversations" ON public.conversations;
 CREATE POLICY "Members view conversations" ON public.conversations
   FOR SELECT TO authenticated USING (
-    created_by = auth.uid() OR
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = id AND cm.user_id = auth.uid())
+    created_by = auth.uid() OR public.is_conversation_member(id)
   );
+DROP POLICY IF EXISTS "Users create conversations" ON public.conversations;
 CREATE POLICY "Users create conversations" ON public.conversations
   FOR INSERT TO authenticated WITH CHECK (auth.uid() = created_by);
+DROP POLICY IF EXISTS "Admins update conversations" ON public.conversations;
 CREATE POLICY "Admins update conversations" ON public.conversations
   FOR UPDATE TO authenticated USING (
-    created_by = auth.uid() OR
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = id AND cm.user_id = auth.uid() AND cm.role IN ('admin','moderator'))
+    created_by = auth.uid() OR public.is_conversation_admin(id)
   );
 
+DROP POLICY IF EXISTS "Members view membership" ON public.conversation_members;
 CREATE POLICY "Members view membership" ON public.conversation_members
   FOR SELECT TO authenticated USING (
-    user_id = auth.uid() OR
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid())
+    user_id = auth.uid() OR public.is_conversation_member(conversation_id)
   );
+DROP POLICY IF EXISTS "Members manage membership" ON public.conversation_members;
 CREATE POLICY "Members manage membership" ON public.conversation_members
   FOR ALL TO authenticated USING (
-    user_id = auth.uid() OR
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid() AND cm.role = 'admin')
+    user_id = auth.uid() OR public.is_conversation_admin(conversation_id)
   ) WITH CHECK (TRUE);
 
+DROP POLICY IF EXISTS "Members access messages" ON public.messages;
 CREATE POLICY "Members access messages" ON public.messages
   FOR ALL TO authenticated USING (
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid())
+    public.is_conversation_member(conversation_id)
   ) WITH CHECK (auth.uid() = sender_id);
 
+DROP POLICY IF EXISTS "Members access group polls" ON public.group_polls;
 CREATE POLICY "Members access group polls" ON public.group_polls
   FOR ALL TO authenticated USING (
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid())
+    public.is_conversation_member(conversation_id)
   ) WITH CHECK (auth.uid() = creator_id);
 
+DROP POLICY IF EXISTS "Members access call sessions" ON public.call_sessions;
 CREATE POLICY "Members access call sessions" ON public.call_sessions
   FOR ALL TO authenticated USING (
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid())
+    public.is_conversation_member(conversation_id)
   ) WITH CHECK (auth.uid() = initiator_id);
 
 -- 5. Communities, Events, Campus, Finance Group & Games

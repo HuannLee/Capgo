@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 4;
+  static const int _dbVersion = 5;
 
   Database? _database;
 
@@ -73,6 +73,7 @@ class AppDatabase {
     await _createFeedSupportingTables(db);
     await _createChatTables(db);
     await _createCallTables(db);
+    await _createCommunityTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS schedule_events_local (
@@ -176,6 +177,9 @@ class AppDatabase {
     }
     if (oldVersion < 4) {
       await _createCallTables(db);
+    }
+    if (oldVersion < 5) {
+      await _createCommunityTables(db);
     }
   }
 
@@ -335,6 +339,168 @@ class AppDatabase {
     ''');
   }
 
+  Future<void> _createCommunityTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS communities_local (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        rules TEXT NOT NULL,
+        members_count INTEGER NOT NULL DEFAULT 0,
+        weekly_posts_count INTEGER NOT NULL DEFAULT 0,
+        requires_approval INTEGER NOT NULL DEFAULT 1,
+        membership_status TEXT NOT NULL DEFAULT 'none',
+        membership_role TEXT NOT NULL DEFAULT 'learner',
+        learning_goal TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS community_posts_local (
+        id TEXT PRIMARY KEY,
+        community_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        content TEXT NOT NULL,
+        is_pinned INTEGER NOT NULL DEFAULT 0,
+        likes_count INTEGER NOT NULL DEFAULT 0,
+        comments_count INTEGER NOT NULL DEFAULT 0,
+        is_hidden INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS content_reports_local (
+        id TEXT PRIMARY KEY,
+        reporter_id TEXT NOT NULL,
+        post_id TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        evidence_path TEXT,
+        hide_from_reporter INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS campus_events_local (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        speaker TEXT NOT NULL,
+        event_date TEXT NOT NULL,
+        end_time TEXT NOT NULL,
+        location TEXT NOT NULL,
+        is_free INTEGER NOT NULL DEFAULT 1,
+        capacity INTEGER NOT NULL DEFAULT 100,
+        remaining_slots INTEGER NOT NULL DEFAULT 50,
+        perks_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS event_registrations_local (
+        id TEXT PRIMARY KEY,
+        event_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        full_name TEXT NOT NULL,
+        student_code TEXT NOT NULL,
+        email TEXT NOT NULL,
+        ticket_type TEXT NOT NULL,
+        qr_code TEXT NOT NULL UNIQUE,
+        checked_in INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS campus_locations_local (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        zone TEXT NOT NULL,
+        building_code TEXT NOT NULL,
+        description TEXT NOT NULL,
+        operating_hours TEXT NOT NULL,
+        floor_info TEXT NOT NULL,
+        map_x REAL NOT NULL DEFAULT 0.5,
+        map_y REAL NOT NULL DEFAULT 0.5,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS study_rooms_local (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        building TEXT NOT NULL,
+        capacity_range TEXT NOT NULL,
+        facilities_json TEXT NOT NULL DEFAULT '[]',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS room_bookings_local (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        room_name TEXT NOT NULL,
+        building TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        booking_date TEXT NOT NULL,
+        time_slot TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'confirmed',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS lost_found_items_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        item_type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        location TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        description TEXT NOT NULL,
+        image_url TEXT,
+        is_resolved INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> clearSocialSessionCache() async {
+    final db = await database;
+    for (final table in const [
+      'local_sync_queue',
+      'posts_local',
+      'post_comments_local',
+      'notifications_local',
+      'search_history_local',
+      'conversations_local',
+      'conversation_members_local',
+      'messages_local',
+      'group_polls_local',
+      'friendships_local',
+      'friend_lists_local',
+      'call_sessions_local',
+    ]) {
+      await db.delete(table);
+    }
+  }
+
   Future<void> clearAllUserData() async {
     final db = await database;
     for (final table in const [
@@ -351,6 +517,15 @@ class AppDatabase {
       'friendships_local',
       'friend_lists_local',
       'call_sessions_local',
+      'communities_local',
+      'community_posts_local',
+      'content_reports_local',
+      'campus_events_local',
+      'event_registrations_local',
+      'campus_locations_local',
+      'study_rooms_local',
+      'room_bookings_local',
+      'lost_found_items_local',
       'schedule_events_local',
       'courses_local',
       'deadlines_local',

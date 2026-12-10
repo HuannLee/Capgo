@@ -3,9 +3,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/env_config.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/network/network_info.dart';
 import '../../../../core/sync/sync_engine.dart';
+import '../../../auth/data/datasources/auth_local_datasource.dart';
 import '../../domain/entities/feed_entities.dart';
 import '../../domain/repositories/feed_repository.dart';
 import '../datasources/feed_local_datasource.dart';
@@ -13,6 +15,9 @@ import '../datasources/feed_remote_datasource.dart';
 import '../models/feed_models.dart';
 
 class FeedRepositoryImpl implements FeedRepository {
+  static const _demoEmail = 'demo@vku.udn.vn';
+  static const _demoId = '00000000-0000-4000-8000-000000000001';
+
   final FeedLocalDataSource _local;
   final FeedRemoteDataSource _remote;
   final NetworkInfo _networkInfo;
@@ -34,7 +39,23 @@ class FeedRepositoryImpl implements FeedRepository {
       final uid = Supabase.instance.client.auth.currentUser?.id;
       if (uid != null) return uid;
     }
-    return '00000000-0000-4000-8000-000000000001';
+    return _demoId;
+  }
+
+  Future<bool> _isDemoUser() async {
+    if (EnvConfig.isSupabaseConfigured) {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) {
+        return user.email?.trim().toLowerCase() == _demoEmail;
+      }
+    }
+    if (sl.isRegistered<AuthLocalDataSource>()) {
+      final cached = await sl<AuthLocalDataSource>().getCachedUser();
+      if (cached != null) {
+        return cached.email.trim().toLowerCase() == _demoEmail;
+      }
+    }
+    return false;
   }
 
   @override
@@ -42,7 +63,9 @@ class FeedRepositoryImpl implements FeedRepository {
     String filter = 'all',
   }) async {
     try {
-      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      if (await _isDemoUser()) {
+        await _local.seedInitialFeedIfEmpty(_currentUserId);
+      }
       if (await _networkInfo.isConnected) {
         try {
           final remotePosts = await _remote.fetchPosts();
@@ -184,7 +207,9 @@ class FeedRepositoryImpl implements FeedRepository {
   @override
   Future<Either<Failure, List<PostComment>>> getComments(String postId) async {
     try {
-      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      if (await _isDemoUser()) {
+        await _local.seedInitialFeedIfEmpty(_currentUserId);
+      }
       final list = await _local.getComments(postId);
       return Right(list);
     } catch (e) {
@@ -257,7 +282,9 @@ class FeedRepositoryImpl implements FeedRepository {
   @override
   Future<Either<Failure, List<AppNotification>>> getNotifications() async {
     try {
-      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      if (await _isDemoUser()) {
+        await _local.seedInitialFeedIfEmpty(_currentUserId);
+      }
       if (await _networkInfo.isConnected) {
         try {
           final remoteList = await _remote.fetchNotifications();
@@ -296,7 +323,9 @@ class FeedRepositoryImpl implements FeedRepository {
   @override
   Future<Either<Failure, List<String>>> getSearchHistory() async {
     try {
-      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      if (await _isDemoUser()) {
+        await _local.seedInitialFeedIfEmpty(_currentUserId);
+      }
       final items = await _local.getSearchHistory();
       return Right(items);
     } catch (e) {
@@ -340,7 +369,9 @@ class FeedRepositoryImpl implements FeedRepository {
     required SearchFilter filter,
   }) async {
     try {
-      await _local.seedInitialFeedIfEmpty(_currentUserId);
+      if (await _isDemoUser()) {
+        await _local.seedInitialFeedIfEmpty(_currentUserId);
+      }
       final results = await _local.searchLocal(query: query, filter: filter);
       return Right(results);
     } catch (e) {

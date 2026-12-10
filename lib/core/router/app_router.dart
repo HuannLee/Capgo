@@ -10,6 +10,9 @@ import '../../features/chat/presentation/screens/chat_secondary_screens.dart';
 import '../../features/chat/presentation/screens/friends_screens.dart';
 import '../../features/chat/presentation/screens/group_management_screens.dart';
 import '../../features/chat/presentation/screens/video_call_screens.dart';
+import '../../features/community/presentation/screens/campus_events_screens.dart';
+import '../../features/community/presentation/screens/campus_utilities_screens.dart';
+import '../../features/community/presentation/screens/community_detail_screen.dart';
 import '../../features/community/presentation/screens/community_hub_screen.dart';
 import '../../features/feed/presentation/screens/comments_screen.dart';
 import '../../features/feed/presentation/screens/create_post_screen.dart';
@@ -72,6 +75,38 @@ final GoRouter appRouter = GoRouter(
       path: '/community',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, _) => const CommunityHubScreen(),
+    ),
+    GoRoute(
+      path: '/community/events',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const CampusEventsScreen(),
+    ),
+    GoRoute(
+      path: '/community/events/:eventId',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) =>
+          EventDetailScreen(eventId: state.pathParameters['eventId']!),
+    ),
+    GoRoute(
+      path: '/community/map',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const CampusMapScreen(),
+    ),
+    GoRoute(
+      path: '/community/rooms',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const StudyRoomBookingScreen(),
+    ),
+    GoRoute(
+      path: '/community/lost-found',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const LostFoundScreen(),
+    ),
+    GoRoute(
+      path: '/community/:communityId',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) =>
+          CommunityDetailScreen(communityId: state.pathParameters['communityId']!),
     ),
     GoRoute(
       path: '/feed/create',

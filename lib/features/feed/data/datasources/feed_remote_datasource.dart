@@ -17,13 +17,37 @@ class FeedRemoteDataSourceImpl implements FeedRemoteDataSource {
   @override
   Future<List<FeedPostModel>> fetchPosts() async {
     if (!_canCallRemote) return const [];
+    final uid = _client.auth.currentUser!.id;
+    final friendIds = <String>{uid};
+    try {
+      final fRows = await _client
+          .from('friendships')
+          .select('requester_id, addressee_id')
+          .eq('status', 'accepted')
+          .or('requester_id.eq.$uid,addressee_id.eq.$uid');
+      for (final r in fRows as List) {
+        final reqId = r['requester_id'] as String?;
+        final addrId = r['addressee_id'] as String?;
+        if (reqId != null) friendIds.add(reqId);
+        if (addrId != null) friendIds.add(addrId);
+      }
+    } catch (_) {
+      // Nếu chưa truy vấn được friendships thì vẫn giữ bài của chính mình + bài công khai
+    }
+
     final rows = await _client
         .from('posts')
         .select('*, profiles(full_name)')
         .order('created_at', ascending: false)
-        .limit(30);
+        .limit(40);
     return (rows as List)
         .map((e) => FeedPostModel.fromSupabaseJson(e as Map<String, dynamic>))
+        .where(
+          (p) =>
+              p.authorId == uid ||
+              friendIds.contains(p.authorId) ||
+              p.visibility == 'public',
+        )
         .toList();
   }
 

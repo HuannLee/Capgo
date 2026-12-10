@@ -3,30 +3,46 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/env_config.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/errors/failures.dart';
+import '../../../../core/network/network_info.dart';
 import '../../../../core/sync/sync_engine.dart';
+import '../../../auth/data/datasources/auth_local_datasource.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../../domain/repositories/chat_repository.dart';
 import '../datasources/chat_local_datasource.dart';
+import '../datasources/chat_remote_datasource.dart';
 import '../models/chat_models.dart';
 
 class ChatRepositoryImpl implements ChatRepository {
+  static const _demoEmail = 'demo@vku.udn.vn';
+  static const _demoId = '00000000-0000-4000-8000-000000000001';
+
   final ChatLocalDataSource _local;
   final SyncEngine _syncEngine;
+  final ChatRemoteDataSource? _remote;
+  final NetworkInfo? _networkInfo;
+  final bool? _isDemoOverride;
   final Uuid _uuid = const Uuid();
 
   ChatRepositoryImpl({
     required ChatLocalDataSource local,
     required SyncEngine syncEngine,
+    ChatRemoteDataSource? remote,
+    NetworkInfo? networkInfo,
+    bool? isDemoOverride,
   })  : _local = local,
-        _syncEngine = syncEngine;
+        _syncEngine = syncEngine,
+        _remote = remote,
+        _networkInfo = networkInfo,
+        _isDemoOverride = isDemoOverride;
 
   String get _currentUserId {
     if (EnvConfig.isSupabaseConfigured) {
       final uid = Supabase.instance.client.auth.currentUser?.id;
       if (uid != null) return uid;
     }
-    return '00000000-0000-4000-8000-000000000001';
+    return _demoId;
   }
 
   String get _currentUserName {
@@ -38,8 +54,33 @@ class ChatRepositoryImpl implements ChatRepository {
     return 'Nguyễn An';
   }
 
-  Future<void> _ensureSeeded() =>
-      _local.seedChatDataIfEmpty(_currentUserId, _currentUserName);
+  Future<bool> _isDemoUser() async {
+    if (_isDemoOverride != null) return _isDemoOverride;
+    if (EnvConfig.isSupabaseConfigured) {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) {
+        return user.email?.trim().toLowerCase() == _demoEmail;
+      }
+    }
+    if (sl.isRegistered<AuthLocalDataSource>()) {
+      final cached = await sl<AuthLocalDataSource>().getCachedUser();
+      if (cached != null) {
+        return cached.email.trim().toLowerCase() == _demoEmail;
+      }
+    }
+    return false;
+  }
+
+  Future<bool> _isOnline() async {
+    if (_networkInfo == null) return false;
+    return _networkInfo.isConnected;
+  }
+
+  Future<void> _ensureSeeded() async {
+    if (await _isDemoUser()) {
+      await _local.seedChatDataIfEmpty(_currentUserId, _currentUserName);
+    }
+  }
 
   @override
   Future<Either<Failure, List<ConversationEntity>>> getConversations({
@@ -47,6 +88,15 @@ class ChatRepositoryImpl implements ChatRepository {
   }) async {
     try {
       await _ensureSeeded();
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          final remoteConvs = await _remote.fetchConversations(_currentUserId);
+          if (remoteConvs.isNotEmpty) {
+            await _local.upsertConversations(remoteConvs);
+          }
+        } catch (_) {}
+      }
       final list = await _local.getConversations(filter: filter);
       return Right(list);
     } catch (e) {
@@ -79,6 +129,21 @@ class ChatRepositoryImpl implements ChatRepository {
           return Right(c);
         }
       }
+
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          final remoteConv = await _remote.createOrGetDirectConversation(
+            currentUserId: _currentUserId,
+            peer: peer,
+          );
+          if (remoteConv != null) {
+            await _local.upsertConversation(remoteConv);
+            return Right(remoteConv);
+          }
+        } catch (_) {}
+      }
+
       final conv = ConversationModel(
         id: _uuid.v4(),
         title: peer.fullName,
@@ -231,6 +296,15 @@ class ChatRepositoryImpl implements ChatRepository {
   ) async {
     try {
       await _ensureSeeded();
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          final remoteMsgs = await _remote.fetchMessages(conversationId);
+          if (remoteMsgs.isNotEmpty) {
+            await _local.upsertMessages(remoteMsgs);
+          }
+        } catch (_) {}
+      }
       final list = await _local.getMessages(conversationId);
       return Right(list);
     } catch (e) {
@@ -271,12 +345,22 @@ class ChatRepositoryImpl implements ChatRepository {
         createdAt: DateTime.now(),
       );
       await _local.upsertMessage(msg);
-      await _syncEngine.enqueue(
-        tableName: 'messages',
-        recordId: msg.id,
-        operation: SyncOperation.upsert,
-        payload: msg.toSupabasePayload(),
-      );
+      final isDemo = await _isDemoUser();
+      var syncedRemotely = false;
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          await _remote.sendMessage(msg);
+          syncedRemotely = true;
+        } catch (_) {}
+      }
+      if (!syncedRemotely) {
+        await _syncEngine.enqueue(
+          tableName: 'messages',
+          recordId: msg.id,
+          operation: SyncOperation.upsert,
+          payload: msg.toSupabasePayload(),
+        );
+      }
       return Right(msg);
     } catch (e) {
       return Left(CacheFailure('Không thể gửi tin nhắn: $e'));
@@ -582,6 +666,16 @@ class ChatRepositoryImpl implements ChatRepository {
   Future<Either<Failure, List<FriendPeerEntity>>> getFriendsAndPeers() async {
     try {
       await _ensureSeeded();
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          final remotePeers = await _remote.fetchDiscoverablePeersAndFriendships(
+            _currentUserId,
+          );
+          await _local.replacePeers(remotePeers);
+          return Right(remotePeers);
+        } catch (_) {}
+      }
       final list = await _local.getPeers();
       return Right(list);
     } catch (e) {
@@ -593,23 +687,30 @@ class ChatRepositoryImpl implements ChatRepository {
   Future<Either<Failure, Unit>> sendFriendRequest(String peerId) async {
     try {
       final p = await _local.getPeerByPeerId(peerId);
-      if (p == null) return const Right(unit);
-      await _local.upsertPeer(
-        FriendPeerModel(
-          id: p.id,
-          peerId: p.peerId,
-          fullName: p.fullName,
-          username: p.username,
-          className: p.className,
-          major: p.major,
-          mutualFriends: p.mutualFriends,
-          commonCourses: p.commonCourses,
-          bio: p.bio,
-          status: 'pending',
-          direction: 'outgoing',
-          isOnline: p.isOnline,
-        ),
-      );
+      if (p != null) {
+        await _local.upsertPeer(
+          FriendPeerModel(
+            id: p.id,
+            peerId: p.peerId,
+            fullName: p.fullName,
+            username: p.username,
+            className: p.className,
+            major: p.major,
+            mutualFriends: p.mutualFriends,
+            commonCourses: p.commonCourses,
+            bio: p.bio,
+            status: 'pending',
+            direction: 'outgoing',
+            isOnline: p.isOnline,
+          ),
+        );
+      }
+      if (_remote != null && await _isOnline()) {
+        await _remote.sendFriendRequest(
+          currentUserId: _currentUserId,
+          peerId: peerId,
+        );
+      }
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Không thể gửi lời mời kết bạn: $e'));
@@ -620,23 +721,30 @@ class ChatRepositoryImpl implements ChatRepository {
   Future<Either<Failure, Unit>> acceptFriendRequest(String peerId) async {
     try {
       final p = await _local.getPeerByPeerId(peerId);
-      if (p == null) return const Right(unit);
-      await _local.upsertPeer(
-        FriendPeerModel(
-          id: p.id,
-          peerId: p.peerId,
-          fullName: p.fullName,
-          username: p.username,
-          className: p.className,
-          major: p.major,
-          mutualFriends: p.mutualFriends,
-          commonCourses: p.commonCourses,
-          bio: p.bio,
-          status: 'accepted',
-          direction: 'none',
-          isOnline: p.isOnline,
-        ),
-      );
+      if (p != null) {
+        await _local.upsertPeer(
+          FriendPeerModel(
+            id: p.id,
+            peerId: p.peerId,
+            fullName: p.fullName,
+            username: p.username,
+            className: p.className,
+            major: p.major,
+            mutualFriends: p.mutualFriends,
+            commonCourses: p.commonCourses,
+            bio: p.bio,
+            status: 'accepted',
+            direction: 'none',
+            isOnline: true,
+          ),
+        );
+      }
+      if (_remote != null && await _isOnline()) {
+        await _remote.acceptFriendRequest(
+          currentUserId: _currentUserId,
+          peerId: peerId,
+        );
+      }
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Không thể chấp nhận lời mời: $e'));
@@ -649,23 +757,30 @@ class ChatRepositoryImpl implements ChatRepository {
   ) async {
     try {
       final p = await _local.getPeerByPeerId(peerId);
-      if (p == null) return const Right(unit);
-      await _local.upsertPeer(
-        FriendPeerModel(
-          id: p.id,
-          peerId: p.peerId,
-          fullName: p.fullName,
-          username: p.username,
-          className: p.className,
-          major: p.major,
-          mutualFriends: p.mutualFriends,
-          commonCourses: p.commonCourses,
-          bio: p.bio,
-          status: 'suggested',
-          direction: 'none',
-          isOnline: p.isOnline,
-        ),
-      );
+      if (p != null) {
+        await _local.upsertPeer(
+          FriendPeerModel(
+            id: p.id,
+            peerId: p.peerId,
+            fullName: p.fullName,
+            username: p.username,
+            className: p.className,
+            major: p.major,
+            mutualFriends: p.mutualFriends,
+            commonCourses: p.commonCourses,
+            bio: p.bio,
+            status: 'suggested',
+            direction: 'none',
+            isOnline: false,
+          ),
+        );
+      }
+      if (_remote != null && await _isOnline()) {
+        await _remote.rejectOrCancelFriendRequest(
+          currentUserId: _currentUserId,
+          peerId: peerId,
+        );
+      }
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Không thể hủy lời mời: $e'));

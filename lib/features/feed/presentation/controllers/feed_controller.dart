@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/feed_entities.dart';
 import '../../domain/usecases/feed_usecases.dart';
 
@@ -36,6 +37,7 @@ class FeedState {
 class FeedController extends Notifier<FeedState> {
   @override
   FeedState build() {
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
     Future.microtask(() => loadPosts(filter: 'all'));
     return const FeedState(isLoading: true);
   }
@@ -260,6 +262,7 @@ class NotificationsState {
 class NotificationsController extends Notifier<NotificationsState> {
   @override
   NotificationsState build() {
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
     Future.microtask(load);
     return const NotificationsState(isLoading: true);
   }

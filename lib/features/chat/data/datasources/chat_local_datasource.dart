@@ -31,6 +31,9 @@ abstract class ChatLocalDataSource {
   Future<List<FriendPeerModel>> getPeers();
   Future<FriendPeerModel?> getPeerByPeerId(String peerId);
   Future<void> upsertPeer(FriendPeerModel peer);
+  Future<void> replacePeers(List<FriendPeerModel> peers);
+  Future<void> upsertConversations(List<ConversationModel> convs);
+  Future<void> upsertMessages(List<ChatMessageModel> messages);
 
   Future<List<FriendListModel>> getFriendLists();
   Future<FriendListModel?> getFriendListById(String listId);
@@ -667,6 +670,45 @@ class ChatLocalDataSourceImpl implements ChatLocalDataSource {
       peer.toLocalMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  @override
+  Future<void> replacePeers(List<FriendPeerModel> peers) async {
+    final db = await _db.database;
+    await db.transaction((txn) async {
+      await txn.delete('friendships_local');
+      for (final peer in peers) {
+        await txn.insert(
+          'friendships_local',
+          peer.toLocalMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  @override
+  Future<void> upsertConversations(List<ConversationModel> convs) async {
+    final db = await _db.database;
+    for (final c in convs) {
+      await db.insert(
+        'conversations_local',
+        c.toLocalMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+  }
+
+  @override
+  Future<void> upsertMessages(List<ChatMessageModel> messages) async {
+    final db = await _db.database;
+    for (final m in messages) {
+      await db.insert(
+        'messages_local',
+        m.toLocalMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
   }
 
   @override

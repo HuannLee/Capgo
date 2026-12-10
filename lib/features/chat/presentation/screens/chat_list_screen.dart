@@ -22,7 +22,9 @@ class ChatListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(conversationsControllerProvider);
     final friends = ref.watch(friendsControllerProvider);
-    final activePeers = friends.peers.where((p) => p.isOnline).toList();
+    final activePeers =
+        friends.acceptedFriends.where((p) => p.isOnline).toList();
+    final incomingCount = friends.incomingRequests.length;
 
     return Scaffold(
       appBar: AppBar(
@@ -35,7 +37,35 @@ class ChatListScreen extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Bạn bè & Khám phá',
-            icon: const Icon(Icons.group_outlined),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.group_outlined),
+                if (incomingCount > 0)
+                  Positioned(
+                    right: -4,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$incomingCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             onPressed: () => context.push('/chat/friends'),
           ),
           IconButton(
@@ -47,8 +77,10 @@ class ChatListScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         color: AppColors.primary,
-        onRefresh: () =>
-            ref.read(conversationsControllerProvider.notifier).load(),
+        onRefresh: () async {
+          await ref.read(conversationsControllerProvider.notifier).load();
+          await ref.read(friendsControllerProvider.notifier).load();
+        },
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -182,9 +214,15 @@ class ChatListScreen extends ConsumerWidget {
                 icon: Icons.chat_bubble_outline,
                 title: 'Chưa có cuộc trò chuyện nào',
                 subtitle:
-                    'Bắt đầu nhắn tin cùng bạn học hoặc tạo nhóm học tập mới.',
-                actionLabel: 'Tin nhắn mới',
-                onAction: () => context.push('/chat/new'),
+                    'Hãy kết bạn với bạn học VKU để bắt đầu nhắn tin hoặc tạo nhóm học tập mới.',
+                actionLabel: 'Tìm bạn & Kết bạn',
+                onAction: () => context.push('/chat/friends'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/chat/new'),
+                icon: const Icon(Icons.edit_square, size: 18),
+                label: const Text('Tạo tin nhắn mới'),
               ),
             ] else
               for (final conv in state.conversations) ...[

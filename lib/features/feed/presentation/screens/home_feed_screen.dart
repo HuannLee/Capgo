@@ -9,6 +9,7 @@ import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../chat/presentation/controllers/chat_controller.dart';
 import '../../domain/entities/feed_entities.dart';
 import '../controllers/feed_controller.dart';
 
@@ -21,6 +22,8 @@ class HomeFeedScreen extends ConsumerWidget {
     final user = ref.watch(authControllerProvider).user;
     final feedState = ref.watch(feedControllerProvider);
     final unreadCount = ref.watch(notificationsControllerProvider).unreadCount;
+    final conversations = ref.watch(conversationsControllerProvider).conversations;
+    final incomingRequests = ref.watch(friendsControllerProvider).incomingRequests;
     final firstName = (user?.fullName.split(' ').last) ?? 'An';
 
     return Scaffold(
@@ -33,6 +36,11 @@ class HomeFeedScreen extends ConsumerWidget {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Cộng đồng & Đời sống',
+            icon: const Icon(Icons.groups_2_outlined),
+            onPressed: () => context.push('/community'),
+          ),
           IconButton(
             tooltip: 'Tìm kiếm',
             icon: const Icon(Icons.search),
@@ -118,21 +126,35 @@ class HomeFeedScreen extends ConsumerWidget {
                 Expanded(
                   child: PaperCard(
                     backgroundColor: AppColors.bgWarm,
-                    onTap: () => context.go('/chat'),
-                    child: const Column(
+                    onTap: () => conversations.isNotEmpty
+                        ? context.push('/chat/room/${conversations.first.id}')
+                        : context.push('/chat/friends'),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Nhóm UI/UX',
-                          style: TextStyle(
+                          conversations.isNotEmpty
+                              ? conversations.first.title
+                              : 'Kết bạn & Nhắn tin',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
                         Text(
-                          '5 thành viên · 2 tin mới',
-                          style: TextStyle(
+                          conversations.isNotEmpty
+                              ? (conversations.first.lastMessageText.isEmpty
+                                  ? 'Mở cuộc trò chuyện'
+                                  : conversations.first.lastMessageText)
+                              : (incomingRequests.isNotEmpty
+                                  ? '${incomingRequests.length} lời mời kết bạn'
+                                  : 'Tìm bạn học VKU ngay'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             fontSize: 11,
                             color: AppColors.textSecondary,
                           ),
@@ -150,7 +172,7 @@ class HomeFeedScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Hẹn ở thư viện',
+                          'Tiện ích học tập',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
@@ -158,7 +180,9 @@ class HomeFeedScreen extends ConsumerWidget {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          '14:00 · Tầng 2',
+                          'Lịch học · Deadline · GPA',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
                             color: AppColors.textSecondary,
@@ -169,6 +193,49 @@ class HomeFeedScreen extends ConsumerWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            PaperCard(
+              backgroundColor: AppColors.bgSoft,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              onTap: () => context.push('/community'),
+              child: const Row(
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: AppColors.bgWhite,
+                    child: Icon(
+                      Icons.apartment_outlined,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Cộng đồng & Đời sống VKU',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'CLB · Sự kiện QR · Bản đồ · Phòng tự học · Đồ thất lạc',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             _FilterBar(
@@ -184,11 +251,17 @@ class HomeFeedScreen extends ConsumerWidget {
             ] else if (feedState.posts.isEmpty) ...[
               EmptyStateView(
                 icon: Icons.article_outlined,
-                title: 'Chưa có bài viết trong mục này',
+                title: 'Chưa có bài viết nào trên bảng tin',
                 subtitle:
-                    'Hãy là người đầu tiên chia sẻ kiến thức hoặc kỷ niệm học tập.',
+                    'Hãy kết bạn với bạn học VKU hoặc đăng bài viết đầu tiên của bạn.',
                 actionLabel: 'Đăng bài mới',
                 onAction: () => context.push('/feed/create'),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/chat/friends'),
+                icon: const Icon(Icons.person_add_outlined, size: 18),
+                label: const Text('Tìm & Kết bạn học ngay'),
               ),
             ] else ...[
               for (final post in feedState.posts) ...[

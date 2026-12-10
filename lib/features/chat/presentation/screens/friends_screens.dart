@@ -65,7 +65,7 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
 
     final discovery = state.discoveryPeers.where((p) {
       if (q.isNotEmpty &&
-          !('${p.fullName} ${p.className} ${p.commonCourses}'
+          !('${p.fullName} ${p.username} ${p.className} ${p.major} ${p.commonCourses}'
               .toLowerCase()
               .contains(q))) {
         return false;
@@ -95,258 +95,341 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
         body: TabBarView(
           children: [
             // Tab 1: 03.23 Khám phá bạn học
-            ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                TextField(
-                  controller: _searchCtrl,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'Tìm tên, lớp hoặc môn học',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    ('school', 'Cùng trường'),
-                    ('major', 'Cùng ngành'),
-                    ('course', 'Cùng môn'),
-                  ].map((e) {
-                    final active = _scopeFilter == e.$1;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(e.$2),
-                        selected: active,
-                        selectedColor: AppColors.primary,
-                        labelStyle: TextStyle(
-                          color: active ? Colors.white : AppColors.textPrimary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        onSelected: (_) => setState(() => _scopeFilter = e.$1),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                for (final p in discovery) ...[
-                  PaperCard(
-                    onTap: () => context.push('/chat/peer/${p.peerId}'),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor: AppColors.bgWarm,
-                          child: Text(p.fullName[0],
-                              style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w700)),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(p.fullName,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700)),
-                              Text(
-                                '${p.className} · ${p.mutualFriends} bạn chung',
-                                style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.textSecondary),
-                              ),
-                              if (p.commonCourses.isNotEmpty)
-                                Text(p.commonCourses,
-                                    style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.primary)),
-                            ],
-                          ),
-                        ),
-                        if (p.status == 'pending' && p.direction == 'outgoing')
-                          OutlinedButton(
-                            onPressed: () => ref
-                                .read(friendsControllerProvider.notifier)
-                                .rejectOrCancel(p.peerId),
-                            style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(84, 34)),
-                            child: const Text('Đã gửi',
-                                style: TextStyle(fontSize: 12)),
-                          )
-                        else
-                          ElevatedButton(
-                            onPressed: () => ref
-                                .read(friendsControllerProvider.notifier)
-                                .sendRequest(p.peerId),
-                            style: ElevatedButton.styleFrom(
-                                minimumSize: const Size(84, 34)),
-                            child: const Text('Kết bạn',
-                                style: TextStyle(fontSize: 12)),
-                          ),
-                      ],
+            RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () =>
+                  ref.read(friendsControllerProvider.notifier).load(),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  TextField(
+                    controller: _searchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      hintText: 'Tìm tên, lớp hoặc môn học',
+                      prefixIcon: Icon(Icons.search),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      ('school', 'Cùng trường'),
+                      ('major', 'Cùng ngành'),
+                      ('course', 'Cùng môn'),
+                    ].map((e) {
+                      final active = _scopeFilter == e.$1;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(e.$2),
+                          selected: active,
+                          selectedColor: AppColors.primary,
+                          labelStyle: TextStyle(
+                            color: active ? Colors.white : AppColors.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          onSelected: (_) => setState(() => _scopeFilter = e.$1),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  if (discovery.isEmpty)
+                    const EmptyStateView(
+                      icon: Icons.person_search_outlined,
+                      title: 'Chưa có bạn học khác trên hệ thống',
+                      subtitle:
+                          'Mời bạn cùng nhóm tạo tài khoản CapGo hoặc kéo xuống để làm mới danh sách.',
+                    )
+                  else
+                    for (final p in discovery) ...[
+                      PaperCard(
+                        onTap: () => context.push('/chat/peer/${p.peerId}'),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 22,
+                              backgroundColor: AppColors.bgWarm,
+                              child: Text(
+                                p.fullName.isNotEmpty ? p.fullName[0] : 'U',
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    p.fullName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${p.className} · ${p.major}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  if (p.commonCourses.isNotEmpty)
+                                    Text(
+                                      p.commonCourses,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (p.status == 'pending' &&
+                                p.direction == 'outgoing')
+                              OutlinedButton(
+                                onPressed: () => ref
+                                    .read(friendsControllerProvider.notifier)
+                                    .rejectOrCancel(p.peerId),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(84, 34),
+                                ),
+                                child: const Text(
+                                  'Đã gửi',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              )
+                            else if (p.status == 'pending' &&
+                                p.direction == 'incoming')
+                              ElevatedButton(
+                                onPressed: () => ref
+                                    .read(friendsControllerProvider.notifier)
+                                    .acceptRequest(p.peerId),
+                                style: ElevatedButton.styleFrom(
+                                  minimumSize: const Size(84, 34),
+                                ),
+                                child: const Text(
+                                  'Chấp nhận',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              )
+                            else
+                              ElevatedButton(
+                                onPressed: () => ref
+                                    .read(friendsControllerProvider.notifier)
+                                    .sendRequest(p.peerId),
+                                style: ElevatedButton.styleFrom(
+                                  minimumSize: const Size(84, 34),
+                                ),
+                                child: const Text(
+                                  'Kết bạn',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                 ],
-              ],
+              ),
             ),
 
             // Tab 2: 03.24 Lời mời kết bạn
-            ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  'Đã nhận · ${state.incomingRequests.length}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 14),
-                ),
-                const SizedBox(height: 8),
-                if (state.incomingRequests.isEmpty)
-                  const Text('Không có lời mời mới.',
-                      style: TextStyle(
-                          fontSize: 12, color: AppColors.textSecondary))
-                else
-                  for (final p in state.incomingRequests) ...[
-                    PaperCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(p.fullName,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700)),
-                          Text('${p.mutualFriends} bạn chung · ${p.className}',
-                              style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary)),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: () => ref
-                                      .read(friendsControllerProvider.notifier)
-                                      .rejectOrCancel(p.peerId),
-                                  child: const Text('Từ chối'),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: ElevatedButton(
-                                  onPressed: () => ref
-                                      .read(friendsControllerProvider.notifier)
-                                      .acceptRequest(p.peerId),
-                                  child: const Text('Chấp nhận'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                const SizedBox(height: 14),
-                Text(
-                  'Đã gửi · ${state.outgoingRequests.length}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 14),
-                ),
-                const SizedBox(height: 8),
-                for (final p in state.outgoingRequests) ...[
-                  PaperCard(
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(p.fullName,
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(p.className),
-                      trailing: TextButton(
-                        onPressed: () => ref
-                            .read(friendsControllerProvider.notifier)
-                            .rejectOrCancel(p.peerId),
-                        child: const Text('Thu hồi',
-                            style: TextStyle(color: AppColors.danger)),
-                      ),
+            RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () =>
+                  ref.read(friendsControllerProvider.notifier).load(),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    'Đã nhận · ${state.incomingRequests.length}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
                     ),
                   ),
                   const SizedBox(height: 8),
-                ],
-              ],
-            ),
-
-            // Tab 3: 03.26 Quản lý danh sách bạn bè & nhóm riêng
-            ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Nhóm của bạn',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700, fontSize: 14)),
-                    TextButton.icon(
-                      onPressed: _openCreateListDialog,
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Tạo nhóm'),
+                  if (state.incomingRequests.isEmpty)
+                    const Text(
+                      'Không có lời mời mới.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    )
+                  else
+                    for (final p in state.incomingRequests) ...[
+                      PaperCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              p.fullName,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              '${p.className} · ${p.major}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => ref
+                                        .read(friendsControllerProvider.notifier)
+                                        .rejectOrCancel(p.peerId),
+                                    child: const Text('Từ chối'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: ElevatedButton(
+                                    onPressed: () => ref
+                                        .read(friendsControllerProvider.notifier)
+                                        .acceptRequest(p.peerId),
+                                    child: const Text('Chấp nhận'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  const SizedBox(height: 14),
+                  Text(
+                    'Đã gửi · ${state.outgoingRequests.length}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
                     ),
-                  ],
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: state.friendLists
-                      .map((l) => Chip(
-                            backgroundColor: AppColors.bgWarm,
-                            label: Text('${l.name} · ${l.memberIds.length}'),
-                          ))
-                      .toList(),
-                ),
-                const SizedBox(height: 16),
-                const Text('Danh sách bạn bè',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                const SizedBox(height: 8),
-                if (state.acceptedFriends.isEmpty)
-                  const EmptyStateView(
-                    icon: Icons.people_outline,
-                    title: 'Chưa có bạn bè',
-                    subtitle: 'Hãy khám phá và kết bạn cùng sinh viên VKU.',
-                  )
-                else
-                  for (final f in state.acceptedFriends) ...[
+                  ),
+                  const SizedBox(height: 8),
+                  for (final p in state.outgoingRequests) ...[
                     PaperCard(
-                      onTap: () => context.push('/chat/peer/${f.peerId}'),
                       child: ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: CircleAvatar(
-                          backgroundColor: AppColors.bgWarm,
-                          child: Text(f.fullName[0],
-                              style:
-                                  const TextStyle(color: AppColors.primary)),
+                        title: Text(
+                          p.fullName,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        title: Text(f.fullName,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('${f.className} · ${f.major}'),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.chat_bubble_outline,
-                              color: AppColors.primary),
-                          onPressed: () async {
-                            final conv = await ref
-                                .read(conversationsControllerProvider.notifier)
-                                .openDirectChat(f);
-                            if (conv != null && context.mounted) {
-                              context.push('/chat/room/${conv.id}');
-                            }
-                          },
+                        subtitle: Text(p.className),
+                        trailing: TextButton(
+                          onPressed: () => ref
+                              .read(friendsControllerProvider.notifier)
+                              .rejectOrCancel(p.peerId),
+                          child: const Text(
+                            'Thu hồi',
+                            style: TextStyle(color: AppColors.danger),
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(height: 8),
                   ],
-              ],
+                ],
+              ),
+            ),
+
+            // Tab 3: 03.26 Quản lý danh sách bạn bè & nhóm riêng
+            RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () =>
+                  ref.read(friendsControllerProvider.notifier).load(),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Nhóm của bạn',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _openCreateListDialog,
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Tạo nhóm'),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: state.friendLists
+                        .map(
+                          (l) => Chip(
+                            backgroundColor: AppColors.bgWarm,
+                            label: Text('${l.name} · ${l.memberIds.length}'),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Danh sách bạn bè',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  const SizedBox(height: 8),
+                  if (state.acceptedFriends.isEmpty)
+                    const EmptyStateView(
+                      icon: Icons.people_outline,
+                      title: 'Bạn chưa có bạn bè nào',
+                      subtitle:
+                          'Chuyển sang tab Khám phá để gửi lời mời kết bạn cùng sinh viên VKU nhé.',
+                    )
+                  else
+                    for (final f in state.acceptedFriends) ...[
+                      PaperCard(
+                        onTap: () => context.push('/chat/peer/${f.peerId}'),
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            backgroundColor: AppColors.bgWarm,
+                            child: Text(
+                              f.fullName.isNotEmpty ? f.fullName[0] : 'U',
+                              style: const TextStyle(color: AppColors.primary),
+                            ),
+                          ),
+                          title: Text(
+                            f.fullName,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text('${f.className} · ${f.major}'),
+                          trailing: IconButton(
+                            icon: const Icon(
+                              Icons.chat_bubble_outline,
+                              color: AppColors.primary,
+                            ),
+                            onPressed: () async {
+                              final conv = await ref
+                                  .read(conversationsControllerProvider.notifier)
+                                  .openDirectChat(f);
+                              if (conv != null && context.mounted) {
+                                context.push('/chat/room/${conv.id}');
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                ],
+              ),
             ),
           ],
         ),

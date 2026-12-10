@@ -56,14 +56,28 @@ class AuthRepositoryImpl implements AuthRepository {
         password == AuthLocalDataSourceImpl.demoPass;
 
     try {
+      final prevUser = await _local.getCachedUser();
+
+      Future<void> finalizeSession(
+        UserProfileModel loggedIn, {
+        required bool seedDemo,
+      }) async {
+        if (prevUser == null || prevUser.id != loggedIn.id) {
+          await _appDatabase.clearSocialSessionCache();
+        }
+        await _local.cacheUser(loggedIn, password: password);
+        if (seedDemo) {
+          await _local.seedDemoOfflineDataIfEmpty(loggedIn);
+        }
+      }
+
       if (_useSupabase && await _networkInfo.isConnected) {
         try {
           final remoteUser = await _remote.login(normalized, password);
           if (isDemo) {
             await _remote.seedDemoDataIfNeeded();
           }
-          await _local.cacheUser(remoteUser, password: password);
-          await _local.seedDemoOfflineDataIfEmpty(remoteUser);
+          await finalizeSession(remoteUser, seedDemo: isDemo);
           return Right(remoteUser);
         } on AuthException catch (e) {
           if (isDemo) {
@@ -79,12 +93,14 @@ class AuthRepositoryImpl implements AuthRepository {
               );
               if (_remote.hasActiveSession) {
                 await _remote.seedDemoDataIfNeeded();
-                await _local.cacheUser(registeredUser, password: password);
-                await _local.seedDemoOfflineDataIfEmpty(registeredUser);
+                await finalizeSession(registeredUser, seedDemo: true);
                 return Right(registeredUser);
               }
             } catch (_) {
               // Fallback sang tài khoản demo offline bên dưới nếu Confirm email còn bật
+            }
+            if (prevUser == null || prevUser.email.toLowerCase() != normalized) {
+              await _appDatabase.clearSocialSessionCache();
             }
             final fallbackDemo =
                 await _local.verifyLocalAccount(normalized, password);
@@ -98,6 +114,9 @@ class AuthRepositoryImpl implements AuthRepository {
             final localUser =
                 await _local.verifyLocalAccount(normalized, password);
             if (localUser != null) {
+              if (prevUser == null || prevUser.id != localUser.id) {
+                await _appDatabase.clearSocialSessionCache();
+              }
               // Tài khoản từng đăng ký offline trên máy -> đồng bộ lên Supabase nếu có thể
               try {
                 final syncedUser = await _remote.register(
@@ -108,8 +127,7 @@ class AuthRepositoryImpl implements AuthRepository {
                   email: normalized,
                   password: password,
                 );
-                await _local.cacheUser(syncedUser, password: password);
-                await _local.seedDemoOfflineDataIfEmpty(syncedUser);
+                await finalizeSession(syncedUser, seedDemo: false);
                 return Right(syncedUser);
               } catch (_) {
                 return Right(localUser);
@@ -122,6 +140,9 @@ class AuthRepositoryImpl implements AuthRepository {
             final localUser =
                 await _local.verifyLocalAccount(normalized, password);
             if (localUser != null) {
+              if (prevUser == null || prevUser.id != localUser.id) {
+                await _appDatabase.clearSocialSessionCache();
+              }
               return Right(localUser);
             }
             rethrow;
@@ -132,6 +153,9 @@ class AuthRepositoryImpl implements AuthRepository {
           final localUser =
               await _local.verifyLocalAccount(normalized, password);
           if (localUser != null) {
+            if (prevUser == null || prevUser.id != localUser.id) {
+              await _appDatabase.clearSocialSessionCache();
+            }
             return Right(localUser);
           }
           rethrow;
@@ -140,6 +164,9 @@ class AuthRepositoryImpl implements AuthRepository {
 
       final localUser = await _local.verifyLocalAccount(normalized, password);
       if (localUser != null) {
+        if (prevUser == null || prevUser.id != localUser.id) {
+          await _appDatabase.clearSocialSessionCache();
+        }
         return Right(localUser);
       }
       return const Left(
@@ -166,6 +193,7 @@ class AuthRepositoryImpl implements AuthRepository {
     required String password,
   }) async {
     final normalized = email.trim().toLowerCase();
+    final isDemo = normalized == AuthLocalDataSourceImpl.demoEmail;
     try {
       if (_useSupabase && await _networkInfo.isConnected) {
         try {
@@ -177,8 +205,11 @@ class AuthRepositoryImpl implements AuthRepository {
             email: normalized,
             password: password,
           );
+          await _appDatabase.clearSocialSessionCache();
           await _local.cacheUser(remoteUser, password: password);
-          await _local.seedDemoOfflineDataIfEmpty(remoteUser);
+          if (isDemo) {
+            await _local.seedDemoOfflineDataIfEmpty(remoteUser);
+          }
           return Right(remoteUser);
         } on ServerException {
           // Mạng chập chờn hoặc Supabase tạm không phản hồi -> tạo tài khoản offline cục bộ
@@ -194,8 +225,11 @@ class AuthRepositoryImpl implements AuthRepository {
         className: className,
         university: university,
       );
+      await _appDatabase.clearSocialSessionCache();
       await _local.cacheUser(newUser, password: password);
-      await _local.seedDemoOfflineDataIfEmpty(newUser);
+      if (isDemo) {
+        await _local.seedDemoOfflineDataIfEmpty(newUser);
+      }
       return Right(newUser);
     } on AuthException catch (e) {
       return Left(AuthFailure(e.message));
@@ -233,6 +267,7 @@ class AuthRepositoryImpl implements AuthRepository {
         await _remote.logout();
       }
       await _local.clearSession();
+      await _appDatabase.clearSocialSessionCache();
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Đăng xuất thất bại: $e'));

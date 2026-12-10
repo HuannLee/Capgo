@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../../domain/usecases/chat_usecases.dart';
 
@@ -31,6 +32,7 @@ class ConversationsState {
 class ConversationsController extends Notifier<ConversationsState> {
   @override
   ConversationsState build() {
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
     Future.microtask(() => load(filter: 'all'));
     return const ConversationsState(isLoading: true);
   }
@@ -415,6 +417,7 @@ class FriendsState {
 class FriendsController extends Notifier<FriendsState> {
   @override
   FriendsState build() {
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
     Future.microtask(load);
     return const FriendsState(isLoading: true);
   }
