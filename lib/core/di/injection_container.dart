@@ -26,6 +26,10 @@ import '../../features/feed/data/datasources/feed_remote_datasource.dart';
 import '../../features/feed/data/repositories/feed_repository_impl.dart';
 import '../../features/feed/domain/repositories/feed_repository.dart';
 import '../../features/feed/domain/usecases/feed_usecases.dart';
+import '../../features/finance/data/datasources/finance_local_datasource.dart';
+import '../../features/finance/data/repositories/finance_repository_impl.dart';
+import '../../features/finance/domain/repositories/finance_repository.dart';
+import '../../features/finance/domain/usecases/finance_usecases.dart';
 import '../ai/ocr_service.dart';
 import '../database/app_database.dart';
 import '../network/network_info.dart';
@@ -145,4 +149,19 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton(() => ManageCommunitiesUseCase(sl()));
   sl.registerLazySingleton(() => ManageEventsUseCase(sl()));
   sl.registerLazySingleton(() => ManageCampusUtilitiesUseCase(sl()));
+
+  // Feature 06 (TV3 Chặng 1): Student Finance & On-Device Receipt OCR
+  sl.registerLazySingleton<FinanceLocalDataSource>(
+    () => FinanceLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton<FinanceRepository>(
+    () => FinanceRepositoryImpl(local: sl(), syncEngine: sl()),
+  );
+  sl.registerLazySingleton(() => GetFinanceDashboardUseCase(sl()));
+  sl.registerLazySingleton(() => SaveTransactionUseCase(sl()));
+  sl.registerLazySingleton(() => DeleteTransactionUseCase(sl()));
+  sl.registerLazySingleton(() => ManageBudgetsUseCase(sl()));
+  sl.registerLazySingleton(() => ManageSavingsUseCase(sl()));
+  sl.registerLazySingleton(() => ManageRecurringUseCase(sl()));
+  sl.registerLazySingleton(() => ManageGroupFinanceUseCase(sl()));
 }

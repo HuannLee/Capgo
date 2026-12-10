@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 5;
+  static const int _dbVersion = 6;
 
   Database? _database;
 
@@ -124,10 +124,15 @@ class AppDatabase {
         category TEXT NOT NULL,
         note TEXT,
         merchant_name TEXT,
+        receipt_image_url TEXT,
+        ocr_raw_text TEXT,
+        ocr_latency_ms INTEGER,
         transaction_date TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
     ''');
+
+    await _createFinanceTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS documents_local (
@@ -180,6 +185,20 @@ class AppDatabase {
     }
     if (oldVersion < 5) {
       await _createCommunityTables(db);
+    }
+    if (oldVersion < 6) {
+      for (final sql in const [
+        'ALTER TABLE transactions_local ADD COLUMN receipt_image_url TEXT',
+        'ALTER TABLE transactions_local ADD COLUMN ocr_raw_text TEXT',
+        'ALTER TABLE transactions_local ADD COLUMN ocr_latency_ms INTEGER',
+      ]) {
+        try {
+          await db.execute(sql);
+        } catch (_) {
+          // Cột đã tồn tại
+        }
+      }
+      await _createFinanceTables(db);
     }
   }
 
@@ -481,6 +500,104 @@ class AppDatabase {
     ''');
   }
 
+  Future<void> _createFinanceTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS budgets_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        month_key TEXT NOT NULL,
+        limit_amount INTEGER NOT NULL,
+        alert_enabled INTEGER NOT NULL DEFAULT 1,
+        alert_threshold_percent INTEGER NOT NULL DEFAULT 80,
+        updated_at TEXT NOT NULL,
+        UNIQUE(user_id, category, month_key)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS savings_goals_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        target_amount INTEGER NOT NULL,
+        current_amount INTEGER NOT NULL DEFAULT 0,
+        target_date TEXT NOT NULL,
+        monthly_suggestion INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS recurring_transactions_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        category TEXT NOT NULL,
+        frequency TEXT NOT NULL,
+        day_of_period INTEGER NOT NULL DEFAULT 1,
+        next_due_date TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS group_funds_local (
+        id TEXT PRIMARY KEY,
+        creator_id TEXT NOT NULL,
+        group_name TEXT NOT NULL,
+        balance INTEGER NOT NULL DEFAULT 0,
+        member_names_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS group_fund_entries_local (
+        id TEXT PRIMARY KEY,
+        fund_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        member_name TEXT NOT NULL,
+        entry_type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        description TEXT NOT NULL,
+        confirmed_count INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bill_splits_local (
+        id TEXT PRIMARY KEY,
+        creator_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        total_amount INTEGER NOT NULL,
+        split_mode TEXT NOT NULL,
+        participants_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS debt_records_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        counterparty_name TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        description TEXT NOT NULL,
+        due_date TEXT,
+        is_settled INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> clearSocialSessionCache() async {
     final db = await database;
     for (final table in const [
@@ -530,6 +647,13 @@ class AppDatabase {
       'courses_local',
       'deadlines_local',
       'transactions_local',
+      'budgets_local',
+      'savings_goals_local',
+      'recurring_transactions_local',
+      'group_funds_local',
+      'group_fund_entries_local',
+      'bill_splits_local',
+      'debt_records_local',
       'documents_local',
       'game_scores_local',
     ]) {
