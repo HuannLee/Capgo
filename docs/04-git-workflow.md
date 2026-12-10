@@ -42,7 +42,7 @@ Mỗi thành viên chỉ sửa các file nằm trong phân hệ mình phụ trá
 
 ### 3.1. Thiết lập lần đầu (chỉ làm 1 lần)
 ```powershell
-git clone <LINK_REPO_GITHUB>
+git clone https://github.com/HuannLee/Capgo.git
 cd CapGo
 git checkout develop
 flutter pub get
