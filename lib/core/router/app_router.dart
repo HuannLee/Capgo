@@ -19,7 +19,12 @@ import '../../features/feed/presentation/screens/create_post_screen.dart';
 import '../../features/feed/presentation/screens/home_feed_screen.dart';
 import '../../features/feed/presentation/screens/notifications_screen.dart';
 import '../../features/feed/presentation/screens/search_screen.dart';
+import '../../features/finance/presentation/screens/finance_budget_report_screen.dart';
+import '../../features/finance/presentation/screens/finance_group_screen.dart';
 import '../../features/finance/presentation/screens/finance_overview_screen.dart';
+import '../../features/finance/presentation/screens/finance_savings_recurring_screen.dart';
+import '../../features/finance/presentation/screens/transaction_form_screen.dart';
+import '../../features/finance/presentation/screens/transaction_history_screen.dart';
 import '../../features/games/presentation/screens/games_hub_screen.dart';
 import '../../features/profile/presentation/screens/menu_screen.dart';
 import '../../features/study/presentation/screens/study_utilities_hub_screen.dart';
@@ -219,6 +224,46 @@ final GoRouter appRouter = GoRouter(
       path: '/finance',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, _) => const FinanceOverviewScreen(),
+    ),
+    GoRoute(
+      path: '/finance/add',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => TransactionFormScreen(
+        autoOpenOcr: state.uri.queryParameters['ocr'] == '1',
+      ),
+    ),
+    GoRoute(
+      path: '/finance/edit/:txId',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => TransactionFormScreen(
+        transactionId: state.pathParameters['txId'],
+      ),
+    ),
+    GoRoute(
+      path: '/finance/history',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const TransactionHistoryScreen(),
+    ),
+    GoRoute(
+      path: '/finance/budget-report',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => FinanceBudgetReportScreen(
+        initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
+      ),
+    ),
+    GoRoute(
+      path: '/finance/savings',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => FinanceSavingsRecurringScreen(
+        initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
+      ),
+    ),
+    GoRoute(
+      path: '/finance/group',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => FinanceGroupScreen(
+        initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
+      ),
     ),
     GoRoute(
       path: '/testing-states',

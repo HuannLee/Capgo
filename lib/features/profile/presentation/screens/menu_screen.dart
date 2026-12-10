@@ -186,6 +186,17 @@ class MenuScreen extends ConsumerWidget {
                 const Divider(),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.account_balance_wallet_outlined,
+                      color: AppColors.primary),
+                  title: const Text('Tài chính sinh viên & OCR (06.01)'),
+                  subtitle: const Text(
+                      'Thu chi, Quét hóa đơn VND, Ngân sách, Quỹ nhóm'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/finance'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.bug_report_outlined,
                       color: AppColors.primary),
                   title: const Text('Bộ tình huống kiểm thử (09.00)'),
