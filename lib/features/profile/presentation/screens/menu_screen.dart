@@ -175,6 +175,17 @@ class MenuScreen extends ConsumerWidget {
                 const Divider(),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.groups_2_outlined,
+                      color: AppColors.primary),
+                  title: const Text('Cộng đồng & Đời sống học đường (04.01)'),
+                  subtitle:
+                      const Text('CLB, Sự kiện QR, Bản đồ VKU, Phòng tự học'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/community'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.bug_report_outlined,
                       color: AppColors.primary),
                   title: const Text('Bộ tình huống kiểm thử (09.00)'),

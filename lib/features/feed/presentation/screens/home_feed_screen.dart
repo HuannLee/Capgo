@@ -34,6 +34,11 @@ class HomeFeedScreen extends ConsumerWidget {
         ),
         actions: [
           IconButton(
+            tooltip: 'Cộng đồng & Đời sống',
+            icon: const Icon(Icons.groups_2_outlined),
+            onPressed: () => context.push('/community'),
+          ),
+          IconButton(
             tooltip: 'Tìm kiếm',
             icon: const Icon(Icons.search),
             onPressed: () => context.push('/feed/search'),
@@ -169,6 +174,49 @@ class HomeFeedScreen extends ConsumerWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            PaperCard(
+              backgroundColor: AppColors.bgSoft,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              onTap: () => context.push('/community'),
+              child: const Row(
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: AppColors.bgWhite,
+                    child: Icon(
+                      Icons.apartment_outlined,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Cộng đồng & Đời sống VKU',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'CLB · Sự kiện QR · Bản đồ · Phòng tự học · Đồ thất lạc',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             _FilterBar(

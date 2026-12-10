@@ -15,6 +15,11 @@ import '../../features/chat/domain/repositories/call_repository.dart';
 import '../../features/chat/domain/repositories/chat_repository.dart';
 import '../../features/chat/domain/usecases/call_usecases.dart';
 import '../../features/chat/domain/usecases/chat_usecases.dart';
+import '../../features/community/data/datasources/community_local_datasource.dart';
+import '../../features/community/data/datasources/qr_checkin_service.dart';
+import '../../features/community/data/repositories/community_repository_impl.dart';
+import '../../features/community/domain/repositories/community_repository.dart';
+import '../../features/community/domain/usecases/community_usecases.dart';
 import '../../features/feed/data/datasources/feed_local_datasource.dart';
 import '../../features/feed/data/datasources/feed_remote_datasource.dart';
 import '../../features/feed/data/repositories/feed_repository_impl.dart';
@@ -119,4 +124,16 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton(() => EndCallUseCase(sl()));
   sl.registerLazySingleton(() => RateCallUseCase(sl()));
   sl.registerLazySingleton(() => GetCallHistoryUseCase(sl()));
+
+  // Feature 04 (Chặng 4): Community, QR Events & Campus Utilities
+  sl.registerLazySingleton<CommunityLocalDataSource>(
+    () => CommunityLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton(() => QrCheckInService());
+  sl.registerLazySingleton<CommunityRepository>(
+    () => CommunityRepositoryImpl(local: sl(), syncEngine: sl()),
+  );
+  sl.registerLazySingleton(() => ManageCommunitiesUseCase(sl()));
+  sl.registerLazySingleton(() => ManageEventsUseCase(sl()));
+  sl.registerLazySingleton(() => ManageCampusUtilitiesUseCase(sl()));
 }
