@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 10;
+  static const int _dbVersion = 15;
 
   Database? _database;
 
@@ -121,6 +121,8 @@ class AppDatabase {
     ''');
     await _createSemesterCourseIndex(db);
     await _createExamTable(db);
+    await _createSelfStudyTables(db);
+    await _createPracticeTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS deadlines_local (
@@ -179,6 +181,7 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
+    await _ensureDeadlineSchema(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -206,9 +209,43 @@ class AppDatabase {
     if (oldVersion < 5) {
       await _createCommunityTables(db);
     }
-    if (oldVersion < 10) {
+    if (oldVersion < 12) {
+      // The Deadline branch used v11 before it picked up the merged schema.
       await _upgradeMergedSchema(db);
+      await _ensureDeadlineSchema(db);
     }
+    if (oldVersion < 13) {
+      await _createSelfStudyTables(db);
+    }
+    if (oldVersion < 15) {
+      await _createPracticeTables(db);
+    }
+  }
+
+  Future<void> _ensureDeadlineSchema(Database db) async {
+    await _addMissingColumns(db, 'semesters_local', const [
+      'is_current INTEGER NOT NULL DEFAULT 0',
+    ]);
+    await _addMissingColumns(db, 'courses_local', const [
+      'completion_percent INTEGER',
+      'syllabus_info TEXT',
+      'meet_url TEXT',
+    ]);
+    await _addMissingColumns(db, 'deadlines_local', const [
+      'course_id TEXT',
+      'description TEXT',
+      'instructor_file_url TEXT',
+      'instructor_file_path TEXT',
+      'submission_file_name TEXT',
+      'submission_file_path TEXT',
+      'submission_file_url TEXT',
+      'submitted_at TEXT',
+    ]);
+    await _addMissingColumns(db, 'documents_local', const [
+      'course_id TEXT',
+      'file_url TEXT',
+      'resource_kind TEXT',
+    ]);
   }
 
   Future<void> _upgradeMergedSchema(Database db) async {
@@ -262,6 +299,73 @@ class AppDatabase {
         await db.execute('ALTER TABLE $table ADD COLUMN $definition');
       }
     }
+  }
+
+  Future<void> _createPracticeTables(Database db) async {
+    final batch = db.batch();
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS flashcard_decks_local (
+        user_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        PRIMARY KEY (user_id, id)
+      )
+    ''');
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS flashcards_local (
+        user_id TEXT NOT NULL,
+        deck_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        front_text TEXT NOT NULL,
+        back_text TEXT NOT NULL,
+        tags TEXT NOT NULL,
+        difficulty TEXT NOT NULL,
+        next_review_at INTEGER NOT NULL,
+        last_rating TEXT,
+        PRIMARY KEY (user_id, deck_id, id)
+      )
+    ''');
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS flashcard_review_days_local (
+        user_id TEXT NOT NULL,
+        deck_id TEXT NOT NULL,
+        study_day TEXT NOT NULL,
+        PRIMARY KEY (user_id, deck_id, study_day)
+      )
+    ''');
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS study_goals_local (
+        user_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, id)
+      )
+    ''');
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> _createSelfStudyTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS study_sessions_local (
+        user_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        intervals TEXT NOT NULL,
+        PRIMARY KEY (user_id, id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exam_review_plans_local (
+        user_id TEXT NOT NULL,
+        exam_id TEXT NOT NULL,
+        course_name TEXT NOT NULL,
+        starts_at TEXT NOT NULL,
+        minutes_per_day INTEGER NOT NULL,
+        weekdays TEXT NOT NULL,
+        days TEXT NOT NULL,
+        PRIMARY KEY (user_id, exam_id)
+      )
+    ''');
   }
 
   Future<void> _createExamTable(Database db) async {
@@ -775,6 +879,12 @@ class AppDatabase {
       'room_bookings_local',
       'lost_found_items_local',
       'schedule_events_local',
+      'study_sessions_local',
+      'exam_review_plans_local',
+      'study_goals_local',
+      'flashcard_review_days_local',
+      'flashcards_local',
+      'flashcard_decks_local',
       'exams_local',
       'semesters_local',
       'courses_local',

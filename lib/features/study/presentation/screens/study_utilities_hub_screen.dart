@@ -7,6 +7,9 @@ import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/schedule_event.dart';
 import '../providers/study_schedule_providers.dart';
+import 'exam_review_screen.dart';
+import 'pomodoro_screen.dart';
+import 'self_study_screen.dart';
 import 'study_calendar_screen.dart';
 
 /// Màn hình 05.01 - Tổng quan tiện ích học tập & Tài chính (tab Tiện ích).
@@ -108,10 +111,24 @@ class StudyUtilitiesHubScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           _UtilityTile(
-            icon: Icons.document_scanner_outlined,
-            title: 'Pomodoro, Flashcard, PDF & OCR AI',
-            subtitle: 'Quét chữ trực tiếp trên thiết bị (Google ML Kit)',
-            onTap: () {},
+            icon: Icons.timer_outlined,
+            title: 'Pomodoro',
+            subtitle: 'Đồng hồ tập trung và tiếng mưa',
+            onTap: () => openSelfStudy(context, PomodoroScreen.new),
+          ),
+          const SizedBox(height: 10),
+          _UtilityTile(
+            icon: Icons.insights_outlined,
+            title: 'Tổng quan tự học',
+            subtitle: 'Nhịp học và báo cáo tập trung',
+            onTap: () => context.push('/utilities/self-study'),
+          ),
+          const SizedBox(height: 10),
+          _UtilityTile(
+            icon: Icons.event_available_outlined,
+            title: 'Kế hoạch ôn thi',
+            subtitle: 'Chia chủ đề ôn tập theo ngày học',
+            onTap: () => openSelfStudy(context, ExamReviewScreen.new),
           ),
           const SizedBox(height: 16),
           const Text(

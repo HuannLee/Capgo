@@ -1,0 +1,67 @@
+[
+  {
+    "id": "55555555-5555-4555-8555-555555555501",
+    "course_name": "Cơ sở dữ liệu",
+    "question": "Khóa chính (Primary Key) trong cơ sở dữ liệu quan hệ có đặc điểm gì?",
+    "options": [
+      "Có thể trùng giữa các bản ghi",
+      "Xác định duy nhất mỗi bản ghi và không NULL",
+      "Chỉ dùng khi tạo liên kết bảng",
+      "Có thể để trống trong mọi trường hợp"
+    ],
+    "correct_index": 1,
+    "explanation": "Khóa chính phải là duy nhất (UNIQUE) và không được chứa giá trị NULL để định danh từng bản ghi."
+  },
+  {
+    "id": "55555555-5555-4555-8555-555555555502",
+    "course_name": "Cơ sở dữ liệu",
+    "question": "Khóa ngoại (Foreign Key) dùng để làm gì?",
+    "options": [
+      "Mã hóa dữ liệu bảng",
+      "Liên kết và đảm bảo toàn vẹn tham chiếu giữa các bảng",
+      "Tăng tốc độ gõ phím",
+      "Xóa toàn bộ bảng tự động"
+    ],
+    "correct_index": 1,
+    "explanation": "Khóa ngoại trỏ tới khóa chính của bảng khác nhằm đảm bảo toàn vẹn tham chiếu."
+  },
+  {
+    "id": "55555555-5555-4555-8555-555555555503",
+    "course_name": "Thiết kế UI/UX",
+    "question": "Nguyên tắc tương phản (Contrast) trong thiết kế giao diện giúp ích gì nhất?",
+    "options": [
+      "Làm file thiết kế nặng hơn",
+      "Tăng khả năng đọc và phân cấp thông tin rõ ràng",
+      "Ẩn toàn bộ nút bấm",
+      "Thay thế màu sắc thương hiệu"
+    ],
+    "correct_index": 1,
+    "explanation": "Tương phản tốt giúp chữ dễ đọc và làm nổi bật hành động chính (CTA)."
+  },
+  {
+    "id": "55555555-5555-4555-8555-555555555504",
+    "course_name": "Lập trình di động",
+    "question": "Trong Clean Architecture, tầng Domain được phép import thư viện nào?",
+    "options": [
+      "package:flutter/material.dart",
+      "package:sqflite/sqflite.dart",
+      "Pure Dart / fpdart / equatable",
+      "package:http/http.dart"
+    ],
+    "correct_index": 2,
+    "explanation": "Tầng Domain chỉ chứa logic nghiệp vụ thuần túy, hoàn toàn độc lập với UI, DB và HTTP."
+  },
+  {
+    "id": "55555555-5555-4555-8555-555555555505",
+    "course_name": "Lập trình di động",
+    "question": "Frame Throttling khi chạy OCR trực tiếp trên camera nhằm mục đích gì?",
+    "options": [
+      "Làm mờ ảnh camera",
+      "Giảm tải suy luận, tránh nghẽn RAM và giữ UI mượt 60fps",
+      "Tăng dung lượng file APK",
+      "Tắt quyền camera"
+    ],
+    "correct_index": 1,
+    "explanation": "Giới hạn xử lý khoảng 2.5 FPS (400ms/khung) giúp thiết bị không bị tràn hàng đợi OCR và OOM."
+  }
+]
