@@ -1,20 +1,9 @@
 import 'package:sqflite/sqflite.dart';
 
 Future<void> ensureDeadlineSchema(Database db) async {
-  // Match the semester table used by TV2-02 if that feature is present.
-  await db.execute('''
-    CREATE TABLE IF NOT EXISTS semesters_local (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      academic_year TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    )
-  ''');
   const columns = {
     'semesters_local': {'is_current': 'INTEGER NOT NULL DEFAULT 0'},
     'courses_local': {
-      'semester_id': 'TEXT',
       'completion_percent': 'INTEGER',
       'syllabus_info': 'TEXT',
       'meet_url': 'TEXT',

@@ -39,6 +39,15 @@ import '../../features/profile/data/datasources/profile_local_datasource.dart';
 import '../../features/profile/data/repositories/profile_repository_impl.dart';
 import '../../features/profile/domain/repositories/profile_repository.dart';
 import '../../features/profile/domain/usecases/profile_usecases.dart';
+import '../../features/study/data/repositories/course_repository_impl.dart';
+import '../../features/study/data/repositories/exam_repository_impl.dart';
+import '../../features/study/data/repositories/semester_repository_impl.dart';
+import '../../features/study/domain/repositories/course_repository.dart';
+import '../../features/study/domain/repositories/exam_repository.dart';
+import '../../features/study/domain/repositories/semester_repository.dart';
+import '../../features/study/domain/usecases/course_usecases.dart';
+import '../../features/study/domain/usecases/exam_usecases.dart';
+import '../../features/study/domain/usecases/semester_usecases.dart';
 import '../ai/ocr_service.dart';
 import '../database/app_database.dart';
 import '../network/network_info.dart';
@@ -158,6 +167,21 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton(() => ManageCommunitiesUseCase(sl()));
   sl.registerLazySingleton(() => ManageEventsUseCase(sl()));
   sl.registerLazySingleton(() => ManageCampusUtilitiesUseCase(sl()));
+
+  sl.registerLazySingleton<SemesterRepository>(
+    () => SemesterRepositoryImpl(sl()),
+  );
+  sl.registerLazySingleton(() => GetSemestersUseCase(sl()));
+  sl.registerLazySingleton(() => CreateSemesterUseCase(sl()));
+  sl.registerLazySingleton<CourseRepository>(() => CourseRepositoryImpl(sl()));
+  sl.registerLazySingleton(() => GetCoursesUseCase(sl()));
+  sl.registerLazySingleton(() => CreateCourseUseCase(sl()));
+  sl.registerLazySingleton(() => SaveCourseSessionUseCase(sl()));
+  sl.registerLazySingleton<ExamRepository>(() => ExamRepositoryImpl(sl()));
+  sl.registerLazySingleton(() => GetExamsUseCase(sl()));
+  sl.registerLazySingleton(() => GetExamDetailsUseCase(sl()));
+  sl.registerLazySingleton(() => ManageExamChecklistUseCase(sl()));
+  sl.registerLazySingleton(() => CreateExamUseCase(sl()));
 
   // Feature 06 (TV3 Chặng 1): Student Finance & On-Device Receipt OCR
   sl.registerLazySingleton<FinanceLocalDataSource>(

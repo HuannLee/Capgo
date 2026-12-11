@@ -88,6 +88,13 @@ class StudyUtilitiesHubScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           _UtilityTile(
+            icon: Icons.event_note_outlined,
+            title: 'Kế hoạch học kỳ',
+            subtitle: 'Tạo và xem danh sách học kỳ',
+            onTap: () => context.push('/utilities/semesters'),
+          ),
+          const SizedBox(height: 10),
+          _UtilityTile(
             icon: Icons.assignment_outlined,
             title: 'Deadline & bài tập',
             subtitle: 'Xem hạn nộp và trạng thái bài tập',

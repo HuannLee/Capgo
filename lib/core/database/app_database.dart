@@ -7,7 +7,7 @@ import '../../features/study/data/deadline_schema.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 11;
+  static const int _dbVersion = 12;
 
   Database? _database;
 
@@ -85,6 +85,7 @@ class AppDatabase {
     await _createChatTables(db);
     await _createCallTables(db);
     await _createCommunityTables(db);
+    await _createSemesterTable(db);
     await _createProfileTables(db);
 
     await db.execute('''
@@ -105,15 +106,23 @@ class AppDatabase {
       CREATE TABLE IF NOT EXISTS courses_local (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
+        semester_id TEXT,
         code TEXT NOT NULL,
         name TEXT NOT NULL,
         credits INTEGER NOT NULL,
         final_score_10 REAL,
         gpa_4 REAL,
         letter_grade TEXT,
+        class_code TEXT,
+        class_weekday INTEGER,
+        class_start_minute INTEGER,
+        class_end_minute INTEGER,
+        class_room TEXT,
         updated_at TEXT NOT NULL
       )
     ''');
+    await _createSemesterCourseIndex(db);
+    await _createExamTable(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS deadlines_local (
@@ -157,7 +166,6 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
-    await ensureDeadlineSchema(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS game_scores_local (
@@ -173,6 +181,7 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
+    await ensureDeadlineSchema(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -200,50 +209,104 @@ class AppDatabase {
     if (oldVersion < 5) {
       await _createCommunityTables(db);
     }
-    if (oldVersion < 6) {
-      for (final sql in const [
-        'ALTER TABLE transactions_local ADD COLUMN receipt_image_url TEXT',
-        'ALTER TABLE transactions_local ADD COLUMN ocr_raw_text TEXT',
-        'ALTER TABLE transactions_local ADD COLUMN ocr_latency_ms INTEGER',
-      ]) {
-        try {
-          await db.execute(sql);
-        } catch (_) {
-          // Cột đã tồn tại
-        }
-      }
-      await _createFinanceTables(db);
+    if (oldVersion < 12) {
+      // Deadline v11 lacks the timetable additions from develop v10.
+      await _upgradeMergedSchema(db);
+      await ensureDeadlineSchema(db);
     }
-    if (oldVersion < 7) {
-      try {
-        await db.execute(
-          'ALTER TABLE game_scores_local ADD COLUMN won INTEGER NOT NULL DEFAULT 1',
-        );
-      } catch (_) {
-        // Cột đã tồn tại
+  }
+
+  Future<void> _upgradeMergedSchema(Database db) async {
+    // The Study and develop branches assigned versions 6–8 independently.
+    // Check the installed schema before applying either branch's additions.
+    await _createSemesterTable(db);
+    await _addMissingColumns(db, 'courses_local', const [
+      'semester_id TEXT',
+      'class_code TEXT',
+      'class_weekday INTEGER',
+      'class_start_minute INTEGER',
+      'class_end_minute INTEGER',
+      'class_room TEXT',
+    ]);
+    await _createSemesterCourseIndex(db);
+    await _createExamTable(db);
+
+    await _addMissingColumns(db, 'transactions_local', const [
+      'receipt_image_url TEXT',
+      'ocr_raw_text TEXT',
+      'ocr_latency_ms INTEGER',
+    ]);
+    await _createFinanceTables(db);
+    await _addMissingColumns(db, 'game_scores_local', const [
+      'won INTEGER NOT NULL DEFAULT 1',
+    ]);
+    await _addMissingColumns(db, 'profiles_local', const [
+      "major TEXT NOT NULL DEFAULT 'Công nghệ thông tin'",
+      "cohort TEXT NOT NULL DEFAULT '2024 – 2028'",
+      'avatar_url TEXT',
+      "theme_mode TEXT NOT NULL DEFAULT 'light'",
+      "font_scale TEXT NOT NULL DEFAULT 'medium'",
+      'reduce_motion INTEGER NOT NULL DEFAULT 0',
+      "language TEXT NOT NULL DEFAULT 'vi'",
+      '''privacy_settings_json TEXT NOT NULL DEFAULT '{"profile_visibility":"everyone","show_school_major":true,"show_email":false,"filter_stranger_messages":true}' ''',
+      '''notification_settings_json TEXT NOT NULL DEFAULT '{"push_enabled":true,"messages":true,"friend_requests":true,"comments":true,"study_reminders":true,"sound":true,"class_remind_minutes":15,"deadline_remind_days":1,"daily_repeat":true}' ''',
+    ]);
+    await _createProfileTables(db);
+  }
+
+  Future<void> _addMissingColumns(
+    Database db,
+    String table,
+    List<String> definitions,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final existing = columns.map((column) => column['name']).toSet();
+    for (final definition in definitions) {
+      final name = definition.split(' ').first;
+      if (!existing.contains(name)) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $definition');
       }
     }
-    if (oldVersion < 8) {
-      for (final sql in const [
-        "ALTER TABLE profiles_local ADD COLUMN major TEXT NOT NULL DEFAULT 'Công nghệ thông tin'",
-        "ALTER TABLE profiles_local ADD COLUMN cohort TEXT NOT NULL DEFAULT '2024 – 2028'",
-        'ALTER TABLE profiles_local ADD COLUMN avatar_url TEXT',
-        "ALTER TABLE profiles_local ADD COLUMN theme_mode TEXT NOT NULL DEFAULT 'light'",
-        "ALTER TABLE profiles_local ADD COLUMN font_scale TEXT NOT NULL DEFAULT 'medium'",
-        'ALTER TABLE profiles_local ADD COLUMN reduce_motion INTEGER NOT NULL DEFAULT 0',
-        "ALTER TABLE profiles_local ADD COLUMN language TEXT NOT NULL DEFAULT 'vi'",
-        '''ALTER TABLE profiles_local ADD COLUMN privacy_settings_json TEXT NOT NULL DEFAULT '{"profile_visibility":"everyone","show_school_major":true,"show_email":false,"show_online":true,"filter_stranger_messages":true}' ''',
-        '''ALTER TABLE profiles_local ADD COLUMN notification_settings_json TEXT NOT NULL DEFAULT '{"push_enabled":true,"messages":true,"friend_requests":true,"comments":true,"study_reminders":true,"sound":true,"class_remind_minutes":15,"deadline_remind_days":1,"daily_repeat":true}' ''',
-      ]) {
-        try {
-          await db.execute(sql);
-        } catch (_) {
-          // Cột đã tồn tại
-        }
-      }
-      await _createProfileTables(db);
-    }
-    if (oldVersion < 11) await ensureDeadlineSchema(db);
+  }
+
+  Future<void> _createExamTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exams_local (
+        id TEXT PRIMARY KEY,
+        course_id TEXT NOT NULL,
+        starts_at TEXT NOT NULL,
+        exam_type TEXT,
+        room TEXT,
+        seat_number TEXT,
+        duration_minutes INTEGER,
+        weight_percent INTEGER,
+        exam_format TEXT,
+        topics TEXT,
+        checklist TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS exams_local_course ON exams_local (course_id)
+    ''');
+  }
+
+  Future<void> _createSemesterCourseIndex(Database db) async {
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS courses_local_semester_code
+      ON courses_local (user_id, semester_id, code COLLATE NOCASE)
+    ''');
+  }
+
+  Future<void> _createSemesterTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS semesters_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        academic_year TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
   }
 
   Future<void> _createFeedSupportingTables(Database db) async {
@@ -717,6 +780,7 @@ class AppDatabase {
       'room_bookings_local',
       'lost_found_items_local',
       'schedule_events_local',
+      'exams_local',
       'semesters_local',
       'courses_local',
       'deadlines_local',
