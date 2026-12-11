@@ -831,9 +831,10 @@ DROP POLICY IF EXISTS "Users create conversations" ON public.conversations;
 CREATE POLICY "Users create conversations" ON public.conversations
   FOR INSERT TO authenticated WITH CHECK (auth.uid() = created_by);
 DROP POLICY IF EXISTS "Admins update conversations" ON public.conversations;
-CREATE POLICY "Admins update conversations" ON public.conversations
+DROP POLICY IF EXISTS "Members update conversations" ON public.conversations;
+CREATE POLICY "Members update conversations" ON public.conversations
   FOR UPDATE TO authenticated USING (
-    created_by = auth.uid() OR public.is_conversation_admin(id)
+    created_by = auth.uid() OR public.is_conversation_member(id)
   );
 
 DROP POLICY IF EXISTS "Members view membership" ON public.conversation_members;

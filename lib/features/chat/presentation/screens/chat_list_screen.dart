@@ -731,7 +731,9 @@ class _ConversationRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    conv.lastMessageText,
+                    conv.lastMessageText.trim().isEmpty
+                        ? 'Chưa có tin nhắn'
+                        : conv.lastMessageText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

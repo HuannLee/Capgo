@@ -184,6 +184,46 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
         );
   }
 
+  String _formatRemotePreview({
+    required String messageType,
+    required String content,
+    required int mediaCount,
+    required String? fileName,
+    required String senderId,
+    required String senderName,
+    required String currentUserId,
+    required bool isGroup,
+  }) {
+    final trimmedContent = content.trim();
+    final String body;
+    if (messageType == 'image') {
+      if (trimmedContent.isNotEmpty) {
+        body = trimmedContent;
+      } else {
+        body = mediaCount > 1 ? 'Đã gửi $mediaCount ảnh' : 'Đã gửi ảnh';
+      }
+    } else if (messageType == 'file') {
+      body = 'Đã gửi ${fileName ?? 'tài liệu'}';
+    } else {
+      body = trimmedContent;
+    }
+
+    if (body.isEmpty) return '';
+
+    final String prefix;
+    if (senderId == currentUserId) {
+      prefix = 'Bạn: ';
+    } else if (isGroup) {
+      final parts = senderName.trim().split(RegExp(r'\s+'));
+      final shortName =
+          parts.isNotEmpty && parts.last.isNotEmpty ? parts.last : 'Thành viên';
+      prefix = '$shortName: ';
+    } else {
+      prefix = '';
+    }
+    return '$prefix$body';
+  }
+
   @override
   Future<List<ConversationModel>> fetchConversations(
     String currentUserId,
@@ -221,6 +261,45 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
       } catch (_) {}
     }
 
+    final latestMsgByConv = <String, Map<String, dynamic>>{};
+    if (convIds.isNotEmpty) {
+      try {
+        final msgRows = await _client
+            .from('messages')
+            .select(
+                'conversation_id, sender_id, content, message_type, media_urls, file_name, created_at, profiles(full_name)')
+            .inFilter('conversation_id', convIds)
+            .eq('is_sent', true)
+            .order('created_at', ascending: false)
+            .limit(200);
+        for (final r in msgRows as List) {
+          final m = r as Map<String, dynamic>;
+          final cid = m['conversation_id'] as String?;
+          if (cid != null && !latestMsgByConv.containsKey(cid)) {
+            latestMsgByConv[cid] = m;
+          }
+        }
+      } catch (_) {
+        try {
+          final msgRows = await _client
+              .from('messages')
+              .select(
+                  'conversation_id, sender_id, content, message_type, media_urls, file_name, created_at')
+              .inFilter('conversation_id', convIds)
+              .eq('is_sent', true)
+              .order('created_at', ascending: false)
+              .limit(200);
+          for (final r in msgRows as List) {
+            final m = r as Map<String, dynamic>;
+            final cid = m['conversation_id'] as String?;
+            if (cid != null && !latestMsgByConv.containsKey(cid)) {
+              latestMsgByConv[cid] = m;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
     final result = <ConversationModel>[];
     for (final raw in convList) {
       final c = raw as Map<String, dynamic>;
@@ -248,15 +327,44 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
 
       final lastAtRaw =
           (c['last_message_at'] as String?) ?? (c['updated_at'] as String?);
+      final rawLastText = ((c['last_message_text'] as String?) ?? '').trim();
+      var lastAt =
+          DateTime.tryParse(lastAtRaw ?? '')?.toLocal() ?? DateTime.now();
+      var lastText = rawLastText;
+
+      final latestMsg = latestMsgByConv[cid];
+      if (latestMsg != null) {
+        final prof = latestMsg['profiles'] as Map<String, dynamic>?;
+        final derivedText = _formatRemotePreview(
+          messageType: (latestMsg['message_type'] as String?) ?? 'text',
+          content: (latestMsg['content'] as String?) ?? '',
+          mediaCount: ((latestMsg['media_urls'] as List?) ?? const []).length,
+          fileName: latestMsg['file_name'] as String?,
+          senderId: (latestMsg['sender_id'] as String?) ?? '',
+          senderName: (prof?['full_name'] as String?) ?? '',
+          currentUserId: currentUserId,
+          isGroup: isGroup,
+        );
+        final msgAt =
+            DateTime.tryParse((latestMsg['created_at'] as String?) ?? '')
+                ?.toLocal();
+        if (derivedText.isNotEmpty) {
+          lastText = derivedText;
+          if (msgAt != null &&
+              (c['last_message_at'] == null || msgAt.isAfter(lastAt))) {
+            lastAt = msgAt;
+          }
+        }
+      }
+
       result.add(
         ConversationModel(
           id: cid,
           title: title,
           isGroup: isGroup,
           peerId: peerId,
-          lastMessageText: (c['last_message_text'] as String?) ?? '',
-          lastMessageAt:
-              DateTime.tryParse(lastAtRaw ?? '')?.toLocal() ?? DateTime.now(),
+          lastMessageText: lastText,
+          lastMessageAt: lastAt,
           unreadCount: unread,
           permissionsMatrix: ChatLocalDataSourceImpl.defaultPermissions,
         ),
@@ -369,10 +477,26 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
     }
     await _client.from('messages').upsert(msg.toSupabasePayload());
     if (msg.isSent) {
-      await _client.from('conversations').update({
-        'last_message_text': msg.content,
-        'last_message_at': msg.createdAt.toUtc().toIso8601String(),
-      }).eq('id', msg.conversationId);
+      final trimmed = msg.content.trim();
+      final String previewText;
+      if (msg.messageType == 'image') {
+        previewText = trimmed.isNotEmpty
+            ? trimmed
+            : (msg.mediaUrls.length > 1
+                ? 'Đã gửi ${msg.mediaUrls.length} ảnh'
+                : 'Đã gửi ảnh');
+      } else if (msg.messageType == 'file') {
+        previewText = 'Đã gửi ${msg.fileName ?? 'tài liệu'}';
+      } else {
+        previewText = trimmed;
+      }
+
+      try {
+        await _client.from('conversations').update({
+          'last_message_text': previewText,
+          'last_message_at': msg.createdAt.toUtc().toIso8601String(),
+        }).eq('id', msg.conversationId);
+      } catch (_) {}
     }
   }
 
