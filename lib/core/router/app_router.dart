@@ -37,6 +37,7 @@ import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/profile/presentation/screens/saved_items_screen.dart';
 import '../../features/profile/presentation/screens/settings_preferences_screen.dart';
 import '../../features/study/presentation/screens/semester_plan_screen.dart';
+import '../../features/study/presentation/screens/semester_transcript_screen.dart';
 import '../../features/study/presentation/screens/study_utilities_hub_screen.dart';
 import '../../features/testing_states/presentation/screens/testing_states_screen.dart';
 import '../widgets/capgo_shell.dart';
@@ -234,6 +235,11 @@ final GoRouter appRouter = GoRouter(
       path: '/utilities/semesters',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, _) => const SemesterPlanScreen(),
+    ),
+    GoRoute(
+      path: '/utilities/grades',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const SemesterTranscriptScreen(),
     ),
     GoRoute(
       path: '/finance',

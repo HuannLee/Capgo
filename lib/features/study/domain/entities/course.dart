@@ -1,3 +1,5 @@
+import '../grades.dart' show CourseGrades;
+
 class Course {
   const Course({
     required this.id,
@@ -5,6 +7,10 @@ class Course {
     required this.name,
     required this.credits,
     this.session,
+    this.finalScore10,
+    this.gpa4,
+    this.letterGrade,
+    this.grades,
   });
 
   final String id;
@@ -12,6 +18,10 @@ class Course {
   final String name;
   final int credits;
   final CourseSession? session;
+  final double? finalScore10;
+  final double? gpa4;
+  final String? letterGrade;
+  final CourseGrades? grades;
 }
 
 class CourseSession {

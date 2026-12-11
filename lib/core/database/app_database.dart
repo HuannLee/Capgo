@@ -7,7 +7,7 @@ import '../../features/study/data/deadline_schema.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 12;
+  static const int _dbVersion = 13;
 
   Database? _database;
 
@@ -113,6 +113,7 @@ class AppDatabase {
         final_score_10 REAL,
         gpa_4 REAL,
         letter_grade TEXT,
+        grade_components TEXT,
         class_code TEXT,
         class_weekday INTEGER,
         class_start_minute INTEGER,
@@ -122,6 +123,7 @@ class AppDatabase {
       )
     ''');
     await _createSemesterCourseIndex(db);
+    await _createGpaTargets(db);
     await _createExamTable(db);
 
     await db.execute('''
@@ -214,7 +216,20 @@ class AppDatabase {
       await _upgradeMergedSchema(db);
       await ensureDeadlineSchema(db);
     }
+    if (oldVersion < 13) {
+      await _addMissingColumns(db, 'courses_local', const [
+        'grade_components TEXT',
+      ]);
+      await _createGpaTargets(db);
+    }
   }
+
+  Future<void> _createGpaTargets(Database db) => db.execute('''
+    CREATE TABLE IF NOT EXISTS gpa_targets_local (
+      user_id TEXT PRIMARY KEY,
+      target REAL NOT NULL
+    )
+  ''');
 
   Future<void> _upgradeMergedSchema(Database db) async {
     // The Study and develop branches assigned versions 6–8 independently.
@@ -783,6 +798,7 @@ class AppDatabase {
       'exams_local',
       'semesters_local',
       'courses_local',
+      'gpa_targets_local',
       'deadlines_local',
       'transactions_local',
       'budgets_local',
