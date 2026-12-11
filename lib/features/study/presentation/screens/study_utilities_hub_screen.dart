@@ -60,7 +60,6 @@ class StudyUtilitiesHubScreen extends ConsumerWidget {
                   label: 'Lịch hẹn hôm nay',
                 ),
                 const _StatItem(value: '2', label: 'Deadline gần'),
-                const _StatItem(value: '3.20', label: 'GPA tích lũy'),
               ],
             ),
           ),
@@ -103,8 +102,8 @@ class StudyUtilitiesHubScreen extends ConsumerWidget {
           _UtilityTile(
             icon: Icons.school_outlined,
             title: 'Điểm số & GPA',
-            subtitle: 'Mục tiêu tích lũy: 3.30',
-            onTap: () {},
+            subtitle: 'Xem bảng điểm theo học kỳ',
+            onTap: () => context.push('/utilities/grades'),
           ),
           const SizedBox(height: 10),
           _UtilityTile(

@@ -7,6 +7,7 @@ import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/course.dart';
 import '../../domain/entities/semester.dart';
+import '../../domain/grades.dart';
 import '../../domain/repositories/course_repository.dart';
 import '../../domain/usecases/course_usecases.dart';
 import '../screens/semester_exams_screen.dart';
@@ -152,6 +153,7 @@ class _SemesterCoursesState extends State<SemesterCourses> {
       (total, course) => total + course.credits,
     );
     final textTheme = Theme.of(context).textTheme;
+    final earned = summarizeGrades(courses).earnedCredits;
     return PaperCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,6 +165,11 @@ class _SemesterCoursesState extends State<SemesterCourses> {
             style: textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w700,
             ),
+          ),
+          Text(
+            earned == null
+                ? 'Tín chỉ đã tích lũy: Chờ xác nhận ngưỡng đạt'
+                : 'Tín chỉ đã tích lũy: $earned',
           ),
           LayoutBuilder(
             builder: (context, constraints) {

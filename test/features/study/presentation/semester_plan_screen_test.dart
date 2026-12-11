@@ -1,8 +1,10 @@
 import 'package:capgo/core/di/injection_container.dart';
+import 'package:capgo/core/database/app_database.dart';
 import 'package:capgo/core/constants/app_colors.dart';
 import 'package:capgo/features/auth/domain/entities/user_profile.dart';
 import 'package:capgo/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:capgo/features/study/domain/course_session_conflicts.dart';
+import 'package:capgo/features/study/data/repositories/course_repository_impl.dart';
 import 'package:capgo/features/study/domain/entities/course.dart';
 import 'package:capgo/features/study/domain/entities/exam.dart';
 import 'package:capgo/features/study/domain/entities/semester.dart';
@@ -14,13 +16,20 @@ import 'package:capgo/features/study/domain/usecases/exam_usecases.dart';
 import 'package:capgo/features/study/domain/usecases/semester_usecases.dart';
 import 'package:capgo/features/study/presentation/screens/semester_exams_screen.dart';
 import 'package:capgo/features/study/presentation/screens/semester_plan_screen.dart';
+import 'package:capgo/features/study/presentation/screens/semester_transcript_screen.dart';
 import 'package:capgo/features/study/presentation/screens/study_utilities_hub_screen.dart';
 import 'package:capgo/features/study/presentation/screens/weekly_timetable_screen.dart';
+import 'package:capgo/features/study/presentation/widgets/gpa_history_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sqflite/sqflite.dart';
+
+class _GradeAppDatabase extends Mock implements AppDatabase {}
+
+class _GradeDatabase extends Mock implements Database {}
 
 class _MockSemesterRepository extends Mock implements SemesterRepository {}
 
@@ -53,6 +62,278 @@ void main() {
     );
   });
   tearDown(() => sl.reset());
+
+  for (final brightness in Brightness.values) {
+    testWidgets('Lưu và mở lại điểm, cập nhật GPA · ${brightness.name}', (
+      tester,
+    ) async {
+      final semesters = _MockSemesterRepository();
+      final appDatabase = _GradeAppDatabase();
+      final database = _GradeDatabase();
+      final user = _MockUserProfile();
+      final edited = <String, Object?>{
+        'id': 'edited',
+        'code': 'A',
+        'name': 'Môn chỉnh điểm',
+        'credits': 3,
+        'final_score_10': 9.0,
+        'gpa_4': 4.0,
+        'letter_grade': 'A',
+      };
+      final other = <String, Object?>{
+        'id': 'other',
+        'code': 'B',
+        'name': 'Môn kỳ trước',
+        'credits': 1,
+        'final_score_10': 8.0,
+        'gpa_4': 3.0,
+        'letter_grade': 'B',
+      };
+      when(() => user.id).thenReturn('student');
+      final semesterRows = [
+        Semester(id: 'current', name: 'Học kỳ 2', academicYear: '2026–2027'),
+        Semester(id: 'previous', name: 'Học kỳ 1', academicYear: '2026–2027'),
+      ];
+      when(
+        () => semesters.list('student'),
+      ).thenAnswer((_) async => semesterRows);
+      when(() => appDatabase.database).thenAnswer((_) async => database);
+      when(
+        () => database.query(
+          'courses_local',
+          where: 'user_id = ? AND semester_id = ?',
+          whereArgs: ['student', 'current'],
+          orderBy: 'code COLLATE NOCASE',
+        ),
+      ).thenAnswer((_) async => [edited]);
+      when(
+        () => database.query(
+          'courses_local',
+          where: 'user_id = ? AND semester_id = ?',
+          whereArgs: ['student', 'previous'],
+          orderBy: 'code COLLATE NOCASE',
+        ),
+      ).thenAnswer((_) async => [other]);
+      final targets = <Map<String, Object?>>[];
+      when(
+        () => database.query(
+          'gpa_targets_local',
+          where: 'user_id = ?',
+          whereArgs: ['student'],
+        ),
+      ).thenAnswer((_) async => targets);
+      when(
+        () => database.insert(
+          'gpa_targets_local',
+          any(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        ),
+      ).thenAnswer((invocation) async {
+        targets
+          ..clear()
+          ..add(invocation.positionalArguments[1] as Map<String, Object?>);
+        return 1;
+      });
+      when(
+        () => database.update(
+          'courses_local',
+          any(),
+          where: any(named: 'where'),
+          whereArgs: ['edited', 'student', 'current'],
+        ),
+      ).thenAnswer((invocation) async {
+        edited.addAll(
+          invocation.positionalArguments[1] as Map<String, Object?>,
+        );
+        return 1;
+      });
+      sl.registerSingleton<AppDatabase>(appDatabase);
+      sl.registerSingleton(GetSemestersUseCase(semesters));
+      sl.registerSingleton(
+        GetCoursesUseCase(CourseRepositoryImpl(appDatabase)),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith(
+              () => _TestAuthController(user),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: const SemesterTranscriptScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Tổng quan GPA'));
+      await tester.pumpAndSettle();
+      expect(find.text('3.75'), findsOneWidget);
+      expect(find.text('● GPA học kỳ', findRichText: true), findsOneWidget);
+      expect(
+        tester.widget<GpaHistoryChart>(find.byType(GpaHistoryChart)).points,
+        [3, 4],
+      );
+      await tester.tap(find.text('Mục tiêu GPA: 3.30'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '3,6');
+      await tester.tap(find.text('Lưu mục tiêu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mục tiêu GPA: 3.60'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Môn chỉnh điểm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hệ 4: 4.00/4'), findsOneWidget);
+      expect(find.text('Điểm chữ: A'), findsOneWidget);
+      final fields = find.byType(TextFormField);
+      final firstWeight = tester.widget<TextFormField>(fields.at(1)).controller;
+      final weight = find.byWidgetPredicate(
+        (widget) => widget is TextFormField && widget.controller == firstWeight,
+      );
+      final formScroll = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.enterText(weight, '9');
+      await tester.scrollUntilVisible(
+        find.text('Lưu điểm'),
+        200,
+        scrollable: formScroll,
+      );
+      expect(find.text('Tổng trọng số: 99.00% / 100%'), findsOneWidget);
+      await tester.tap(find.text('Lưu điểm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tổng trọng số phải bằng 100%.'), findsOneWidget);
+      await tester.scrollUntilVisible(weight, -200, scrollable: formScroll);
+      await tester.enterText(weight, '10');
+      for (final (index, score) in ['0', '5', '10', '10'].indexed) {
+        await tester.ensureVisible(fields.at(index * 2));
+        await tester.enterText(fields.at(index * 2), score);
+      }
+      await tester.ensureVisible(find.text('Lưu điểm'));
+      expect(find.text('Tổng trọng số: 100.00% / 100%'), findsOneWidget);
+      await tester.tap(find.text('Lưu điểm'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('8.00/10'), findsOneWidget);
+      expect(find.textContaining('4.0/4'), findsNothing);
+
+      await tester.tap(find.text('Môn chỉnh điểm'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(fields.at(0)).controller!.text,
+        '0.0',
+      );
+      expect(
+        tester.widget<TextFormField>(fields.at(1)).controller!.text,
+        '10.0',
+      );
+      expect(
+        tester.widget<TextFormField>(fields.at(2)).controller!.text,
+        '5.0',
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Tổng quan GPA'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 tín chỉ dùng để tính GPA'), findsOneWidget);
+      expect(find.text('Mục tiêu GPA: 3.60'), findsOneWidget);
+      expect(
+        tester.widget<GpaHistoryChart>(find.byType(GpaHistoryChart)).points,
+        [3, null],
+      );
+      await tester.tap(find.text('Dự đoán GPA kỳ tới'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).last, '1');
+      await tester.tap(find.text('Tính GPA cần đạt'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mục tiêu vượt khả năng của thang 4.'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).last, '3');
+      await tester.tap(find.text('Tính GPA cần đạt'));
+      await tester.pumpAndSettle();
+      expect(find.text('GPA trung bình cần đạt'), findsOneWidget);
+      expect(find.text('3.800/4'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      semesterRows.removeAt(0);
+      await tester.tap(find.byTooltip('Tổng quan GPA'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<GpaHistoryChart>(find.byType(GpaHistoryChart)).points,
+        [3],
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      other.remove('gpa_4');
+      await tester.tap(find.byTooltip('Tổng quan GPA'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GpaHistoryChart), findsNothing);
+      expect(find.text('Chưa có điểm hệ 4 để vẽ biểu đồ.'), findsOneWidget);
+    });
+  }
+
+  testWidgets('Bảng điểm tải môn của tài khoản theo học kỳ đã chọn', (
+    tester,
+  ) async {
+    final semesters = _MockSemesterRepository();
+    final courses = _MockCourseRepository();
+    final user = _MockUserProfile();
+    when(() => user.id).thenReturn('student');
+    when(() => semesters.list('student')).thenAnswer(
+      (_) async => const [
+        Semester(id: 'one', name: 'Học kỳ 1', academicYear: '2026–2027'),
+        Semester(id: 'two', name: 'Học kỳ 2', academicYear: '2026–2027'),
+      ],
+    );
+    when(() => courses.list(userId: 'student', semesterId: 'one')).thenAnswer(
+      (_) async => const [
+        Course(
+          id: 'a',
+          code: 'A',
+          name: 'Môn có điểm',
+          credits: 3,
+          finalScore10: 0,
+          gpa4: 0,
+          letterGrade: 'F',
+        ),
+      ],
+    );
+    when(() => courses.list(userId: 'student', semesterId: 'two')).thenAnswer(
+      (_) async => const [
+        Course(id: 'b', code: 'B', name: 'Môn kỳ 2', credits: 2),
+      ],
+    );
+    sl.registerSingleton(GetSemestersUseCase(semesters));
+    sl.registerSingleton(GetCoursesUseCase(courses));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(() => _TestAuthController(user)),
+        ],
+        child: const MaterialApp(home: SemesterTranscriptScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Môn có điểm'), findsOneWidget);
+    expect(find.textContaining('0.0/10 · 0.0/4 · F'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Học kỳ 2 · 2026–2027').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Môn có điểm'), findsNothing);
+    expect(find.text('Môn kỳ 2'), findsOneWidget);
+    expect(find.textContaining('Chưa có điểm'), findsOneWidget);
+  });
 
   for (final brightness in Brightness.values) {
     testWidgets('05.11 giữ nút thêm môn khi cuộn ở chế độ ${brightness.name}', (
