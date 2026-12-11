@@ -45,6 +45,13 @@ class StudyUtilitiesHubScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           _UtilityTile(
+            icon: Icons.event_note_outlined,
+            title: 'Kế hoạch học kỳ',
+            subtitle: 'Tạo và xem danh sách học kỳ',
+            onTap: () => context.push('/utilities/semesters'),
+          ),
+          const SizedBox(height: 10),
+          _UtilityTile(
             icon: Icons.assignment_outlined,
             title: 'Deadline & bài tập',
             subtitle: '2 bài tập sắp đến hạn',

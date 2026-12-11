@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 5;
+  static const int _dbVersion = 9;
 
   Database? _database;
 
@@ -74,6 +74,7 @@ class AppDatabase {
     await _createChatTables(db);
     await _createCallTables(db);
     await _createCommunityTables(db);
+    await _createSemesterTable(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS schedule_events_local (
@@ -93,15 +94,23 @@ class AppDatabase {
       CREATE TABLE IF NOT EXISTS courses_local (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
+        semester_id TEXT,
         code TEXT NOT NULL,
         name TEXT NOT NULL,
         credits INTEGER NOT NULL,
         final_score_10 REAL,
         gpa_4 REAL,
         letter_grade TEXT,
+        class_code TEXT,
+        class_weekday INTEGER,
+        class_start_minute INTEGER,
+        class_end_minute INTEGER,
+        class_room TEXT,
         updated_at TEXT NOT NULL
       )
     ''');
+    await _createSemesterCourseIndex(db);
+    await _createExamTable(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS deadlines_local (
@@ -181,6 +190,67 @@ class AppDatabase {
     if (oldVersion < 5) {
       await _createCommunityTables(db);
     }
+    if (oldVersion < 6) {
+      await _createSemesterTable(db);
+    }
+    if (oldVersion < 7) {
+      await db.execute('ALTER TABLE courses_local ADD COLUMN semester_id TEXT');
+      await _createSemesterCourseIndex(db);
+    }
+    if (oldVersion < 8) {
+      for (final column in const [
+        'class_code TEXT',
+        'class_weekday INTEGER',
+        'class_start_minute INTEGER',
+        'class_end_minute INTEGER',
+        'class_room TEXT',
+      ]) {
+        await db.execute('ALTER TABLE courses_local ADD COLUMN $column');
+      }
+    }
+    if (oldVersion < 9) {
+      await _createExamTable(db);
+    }
+  }
+
+  Future<void> _createExamTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exams_local (
+        id TEXT PRIMARY KEY,
+        course_id TEXT NOT NULL,
+        starts_at TEXT NOT NULL,
+        exam_type TEXT,
+        room TEXT,
+        seat_number TEXT,
+        duration_minutes INTEGER,
+        weight_percent INTEGER,
+        exam_format TEXT,
+        topics TEXT,
+        checklist TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS exams_local_course ON exams_local (course_id)
+    ''');
+  }
+
+  Future<void> _createSemesterCourseIndex(Database db) async {
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS courses_local_semester_code
+      ON courses_local (user_id, semester_id, code COLLATE NOCASE)
+    ''');
+  }
+
+  Future<void> _createSemesterTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS semesters_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        academic_year TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
   }
 
   Future<void> _createFeedSupportingTables(Database db) async {
@@ -527,6 +597,8 @@ class AppDatabase {
       'room_bookings_local',
       'lost_found_items_local',
       'schedule_events_local',
+      'exams_local',
+      'semesters_local',
       'courses_local',
       'deadlines_local',
       'transactions_local',
