@@ -6,6 +6,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../../domain/usecases/chat_usecases.dart';
@@ -70,10 +71,10 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
               onTap: () => context.push('/chat/peer/${p.peerId}'),
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: AppColors.bgWarm,
-                  child: Text(p.fullName[0],
-                      style: const TextStyle(color: AppColors.primary)),
+                leading: LiveUserAvatar(
+                  userId: p.peerId,
+                  fallbackName: p.fullName,
+                  radius: 20,
                 ),
                 title: Text(p.fullName,
                     style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -164,12 +165,10 @@ class NewMessageScreen extends ConsumerWidget {
               },
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: AppColors.bgSoft,
-                  child: Text(p.fullName[0],
-                      style: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700)),
+                leading: LiveUserAvatar(
+                  userId: p.peerId,
+                  fallbackName: p.fullName,
+                  radius: 20,
                 ),
                 title: Text(p.fullName,
                     style: const TextStyle(fontWeight: FontWeight.w700)),

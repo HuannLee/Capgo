@@ -1,11 +1,13 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../../features/study/data/deadline_schema.dart';
+
 /// Offline-First Local Database (`sqflite`) cho CapGo.
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 15;
+  static const int _dbVersion = 16;
 
   Database? _database;
 
@@ -111,6 +113,7 @@ class AppDatabase {
         final_score_10 REAL,
         gpa_4 REAL,
         letter_grade TEXT,
+        grade_components TEXT,
         class_code TEXT,
         class_weekday INTEGER,
         class_start_minute INTEGER,
@@ -120,6 +123,7 @@ class AppDatabase {
       )
     ''');
     await _createSemesterCourseIndex(db);
+    await _createGpaTargets(db);
     await _createExamTable(db);
     await _createSelfStudyTables(db);
     await _createPracticeTables(db);
@@ -181,7 +185,7 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
-    await _ensureDeadlineSchema(db);
+    await ensureDeadlineSchema(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -210,43 +214,27 @@ class AppDatabase {
       await _createCommunityTables(db);
     }
     if (oldVersion < 12) {
-      // The Deadline branch used v11 before it picked up the merged schema.
+      // Deadline v11 lacks timetable additions from develop v10.
       await _upgradeMergedSchema(db);
-      await _ensureDeadlineSchema(db);
+      await ensureDeadlineSchema(db);
     }
-    if (oldVersion < 13) {
+    if (oldVersion < 16) {
+      // Develop v13 and TV2-05 v13–v15 contain different tables.
+      await _addMissingColumns(db, 'courses_local', const [
+        'grade_components TEXT',
+      ]);
+      await _createGpaTargets(db);
       await _createSelfStudyTables(db);
-    }
-    if (oldVersion < 15) {
       await _createPracticeTables(db);
     }
   }
 
-  Future<void> _ensureDeadlineSchema(Database db) async {
-    await _addMissingColumns(db, 'semesters_local', const [
-      'is_current INTEGER NOT NULL DEFAULT 0',
-    ]);
-    await _addMissingColumns(db, 'courses_local', const [
-      'completion_percent INTEGER',
-      'syllabus_info TEXT',
-      'meet_url TEXT',
-    ]);
-    await _addMissingColumns(db, 'deadlines_local', const [
-      'course_id TEXT',
-      'description TEXT',
-      'instructor_file_url TEXT',
-      'instructor_file_path TEXT',
-      'submission_file_name TEXT',
-      'submission_file_path TEXT',
-      'submission_file_url TEXT',
-      'submitted_at TEXT',
-    ]);
-    await _addMissingColumns(db, 'documents_local', const [
-      'course_id TEXT',
-      'file_url TEXT',
-      'resource_kind TEXT',
-    ]);
-  }
+  Future<void> _createGpaTargets(Database db) => db.execute('''
+    CREATE TABLE IF NOT EXISTS gpa_targets_local (
+      user_id TEXT PRIMARY KEY,
+      target REAL NOT NULL
+    )
+  ''');
 
   Future<void> _upgradeMergedSchema(Database db) async {
     // The Study and develop branches assigned versions 6–8 independently.
@@ -888,6 +876,7 @@ class AppDatabase {
       'exams_local',
       'semesters_local',
       'courses_local',
+      'gpa_targets_local',
       'deadlines_local',
       'transactions_local',
       'budgets_local',

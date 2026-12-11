@@ -68,66 +68,75 @@ void main() {
   testWidgets(
     'Pomodoro runs without DND and releases its request after focus',
     (tester) async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      await tester.binding.setSurfaceSize(const Size(390, 844));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      var granted = false;
-      final quiet = <bool>[];
-      const policy = MethodChannel('capgo/pomodoro_policy');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(policy, (call) async {
-        if (call.method == 'hasAccess') return granted;
-        if (call.method == 'setQuiet') quiet.add(call.arguments as bool);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(policy, null));
+      try {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        var granted = false;
+        final quiet = <bool>[];
+        const policy = MethodChannel('capgo/pomodoro_policy');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(policy, (call) async {
+          if (call.method == 'hasAccess') return granted;
+          if (call.method == 'setQuiet') quiet.add(call.arguments as bool);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(policy, null));
 
-      var now = DateTime(2026, 12, 12, 9);
-      final store = _StudyRepository();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [selfStudyRepositoryProvider.overrideWithValue(store)],
-          child: MaterialApp(
-            theme: ThemeData(splashFactory: InkRipple.splashFactory),
-            home: PomodoroScreen(userId: 'student', clock: () => now),
+        var now = DateTime(2026, 12, 12, 9);
+        final store = _StudyRepository();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [selfStudyRepositoryProvider.overrideWithValue(store)],
+            child: MaterialApp(
+              theme: ThemeData(splashFactory: InkRipple.splashFactory),
+              home: PomodoroScreen(userId: 'student', clock: () => now),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      Future<void> tap(String label) async {
-        final item = find.text(label);
-        await tester.ensureVisible(item);
-        await tester.tap(item);
+        );
         await tester.pumpAndSettle();
+        Future<void> tap(String label) async {
+          final item = find.text(label);
+          await tester.ensureVisible(item);
+          await tester.tap(item);
+          await tester.pumpAndSettle();
+        }
+
+        await tap('Bắt đầu');
+        expect(quiet, isEmpty);
+        now = now.add(const Duration(seconds: 5));
+        await tap('Kết thúc');
+        expect(store.stored, hasLength(1));
+
+        granted = true;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(quiet, [false]);
+        await tap('Không làm phiền');
+        await tap('Bắt đầu');
+        expect(quiet.last, isTrue);
+        now = now.add(const Duration(minutes: 28));
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(quiet.last, isFalse);
+        expect(store.stored, hasLength(2));
+        expect(
+          store.stored.last.intervals.single.end.difference(
+            store.stored.last.intervals.single.start,
+          ),
+          const Duration(minutes: 25),
+        );
+      } finally {
+        // The widget binding verifies foundation debug flags before tearDown.
+        debugDefaultTargetPlatformOverride = previousPlatform;
       }
-
-      await tap('Bắt đầu');
-      expect(quiet, isEmpty);
-      now = now.add(const Duration(seconds: 5));
-      await tap('Kết thúc');
-      expect(store.stored, hasLength(1));
-
-      granted = true;
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(quiet, [false]);
-      await tap('Không làm phiền');
-      await tap('Bắt đầu');
-      expect(quiet.last, isTrue);
-      now = now.add(const Duration(minutes: 28));
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(quiet.last, isFalse);
-      expect(store.stored, hasLength(2));
-      expect(
-        store.stored.last.intervals.single.end.difference(
-          store.stored.last.intervals.single.start,
-        ),
-        const Duration(minutes: 25),
-      );
     },
   );
 

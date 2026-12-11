@@ -68,8 +68,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Trang cá nhân (08.01)'), findsOneWidget);
-    expect(find.text('Tài chính sinh viên & OCR (06.01)'), findsOneWidget);
+    expect(find.text('Trang cá nhân'), findsOneWidget);
+    expect(find.text('Tài chính sinh viên & Quét hóa đơn'), findsOneWidget);
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(MenuScreen)),
@@ -77,7 +77,7 @@ void main() {
     container.read(themeControllerProvider.notifier).setLocale(const Locale('en'));
     await tester.pump();
 
-    expect(find.text('Personal Profile (08.01)'), findsOneWidget);
-    expect(find.text('Student Finance & Receipt OCR (06.01)'), findsOneWidget);
+    expect(find.text('Personal Profile'), findsOneWidget);
+    expect(find.text('Student Finance & Receipt OCR'), findsOneWidget);
   });
 }

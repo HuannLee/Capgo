@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/avatar_cache_controller.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../auth/domain/entities/user_profile.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -35,8 +36,8 @@ class ProfileState {
 class ProfileController extends Notifier<ProfileState> {
   @override
   ProfileState build() {
-    final user = ref.watch(authControllerProvider).user;
-    if (user == null || !sl.isRegistered<GetProfileBundleUseCase>()) {
+    final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
+    if (userId == null || !sl.isRegistered<GetProfileBundleUseCase>()) {
       return const ProfileState();
     }
     Future.microtask(() => loadBundle());
@@ -69,6 +70,10 @@ class ProfileController extends Notifier<ProfileState> {
           bundle: bundle,
           clearError: true,
         );
+        ref
+            .read(avatarCacheProvider.notifier)
+            .put(bundle.profile.id, bundle.profile.avatarUrl);
+        _syncAuthUserFromExtended(bundle.profile);
         ref.read(themeControllerProvider.notifier).applyStoragePreferences(
               themeMode: bundle.profile.themeMode,
               fontScaleKey: bundle.profile.fontScale,
@@ -82,19 +87,20 @@ class ProfileController extends Notifier<ProfileState> {
   void _syncAuthUserFromExtended(ExtendedUserProfile ext) {
     final current = ref.read(authControllerProvider).user;
     if (current == null) return;
-    ref.read(authControllerProvider.notifier).updateCachedUser(
-          UserProfile(
-            id: ext.id,
-            fullName: ext.fullName,
-            username: ext.username,
-            email: ext.email,
-            studentId: ext.studentId,
-            className: ext.className,
-            major: ext.major,
-            university: ext.university,
-            bio: ext.bio,
-          ),
-        );
+    final nextUser = UserProfile(
+      id: ext.id,
+      fullName: ext.fullName,
+      username: ext.username,
+      email: ext.email,
+      studentId: ext.studentId,
+      className: ext.className,
+      major: ext.major,
+      university: ext.university,
+      bio: ext.bio,
+      avatarUrl: ext.avatarUrl ?? current.avatarUrl,
+    );
+    if (nextUser == current) return;
+    ref.read(authControllerProvider.notifier).updateCachedUser(nextUser);
   }
 
   Future<String?> updateProfile({
@@ -156,7 +162,27 @@ class ProfileController extends Notifier<ProfileState> {
     );
     return res.fold(
       (f) => f.message,
-      (_) async {
+      (updated) async {
+        ref
+            .read(avatarCacheProvider.notifier)
+            .put(updated.id, updated.avatarUrl);
+        final current = ref.read(authControllerProvider).user;
+        if (current != null) {
+          ref.read(authControllerProvider.notifier).updateCachedUser(
+                UserProfile(
+                  id: updated.id,
+                  fullName: updated.fullName,
+                  username: updated.username,
+                  email: updated.email,
+                  studentId: updated.studentId,
+                  className: updated.className,
+                  major: updated.major,
+                  university: updated.university,
+                  bio: updated.bio,
+                  avatarUrl: updated.avatarUrl,
+                ),
+              );
+        }
         await loadBundle();
         return null;
       },

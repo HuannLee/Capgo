@@ -11,6 +11,8 @@ import 'exam_review_screen.dart';
 import 'pomodoro_screen.dart';
 import 'self_study_screen.dart';
 import 'study_calendar_screen.dart';
+import 'study_courses_screen.dart';
+import 'study_deadlines_screen.dart';
 
 /// Màn hình 05.01 - Tổng quan tiện ích học tập & Tài chính (tab Tiện ích).
 class StudyUtilitiesHubScreen extends ConsumerWidget {
@@ -62,8 +64,6 @@ class StudyUtilitiesHubScreen extends ConsumerWidget {
                   value: appointmentCount,
                   label: 'Lịch hẹn hôm nay',
                 ),
-                const _StatItem(value: '2', label: 'Deadline gần'),
-                const _StatItem(value: '3.20', label: 'GPA tích lũy'),
               ],
             ),
           ),
@@ -99,15 +99,26 @@ class StudyUtilitiesHubScreen extends ConsumerWidget {
           _UtilityTile(
             icon: Icons.assignment_outlined,
             title: 'Deadline & bài tập',
-            subtitle: '2 bài tập sắp đến hạn',
-            onTap: () {},
+            subtitle: 'Xem hạn nộp và trạng thái bài tập',
+            onTap: () => Navigator.of(context, rootNavigator: true).push<void>(
+              MaterialPageRoute(builder: (_) => const StudyDeadlinesScreen()),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _UtilityTile(
+            icon: Icons.menu_book_outlined,
+            title: 'Môn đang học',
+            subtitle: 'Tiến độ, tài liệu và bài tập theo môn',
+            onTap: () => Navigator.of(context, rootNavigator: true).push<void>(
+              MaterialPageRoute(builder: (_) => const StudyCoursesScreen()),
+            ),
           ),
           const SizedBox(height: 10),
           _UtilityTile(
             icon: Icons.school_outlined,
             title: 'Điểm số & GPA',
-            subtitle: 'Mục tiêu tích lũy: 3.30',
-            onTap: () {},
+            subtitle: 'Xem bảng điểm theo học kỳ',
+            onTap: () => context.push('/utilities/grades'),
           ),
           const SizedBox(height: 10),
           _UtilityTile(

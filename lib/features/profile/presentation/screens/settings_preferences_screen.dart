@@ -68,7 +68,7 @@ class _SettingsPreferencesScreenState
             padding: const EdgeInsets.all(16),
             children: [
               const Text(
-                'Thông báo đẩy (08.10)',
+                'Thông báo đẩy',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
@@ -126,7 +126,7 @@ class _SettingsPreferencesScreenState
               ),
               const SizedBox(height: 16),
               const Text(
-                'Lịch nhắc nhở học tập định kỳ (08.11)',
+                'Lịch nhắc nhở học tập định kỳ',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),

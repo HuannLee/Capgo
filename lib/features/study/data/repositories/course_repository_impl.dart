@@ -5,6 +5,7 @@ import '../../../../core/database/app_database.dart';
 import '../../domain/course_session_conflicts.dart';
 import '../../domain/entities/course.dart';
 import '../../domain/repositories/course_repository.dart';
+import '../sqlite_grade_store.dart';
 
 class CourseRepositoryImpl implements CourseRepository {
   CourseRepositoryImpl(this._appDatabase);
@@ -36,6 +37,10 @@ class CourseRepositoryImpl implements CourseRepository {
             code: row['code'] as String,
             name: row['name'] as String,
             credits: row['credits'] as int,
+            finalScore10: (row['final_score_10'] as num?)?.toDouble(),
+            gpa4: (row['gpa_4'] as num?)?.toDouble(),
+            letterGrade: row['letter_grade'] as String?,
+            grades: SqliteGradeStore.decode(row['grade_components'] as String?),
             session: row['class_code'] == null
                 ? null
                 : CourseSession(

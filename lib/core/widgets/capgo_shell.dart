@@ -77,46 +77,76 @@ class _CapGoShellState extends State<CapGoShell> {
           border: Border(
             top: BorderSide(
               color: isDark ? AppColors.darkBorder : AppColors.border,
+              width: 0.8,
             ),
           ),
         ),
-        child: NavigationBar(
-          selectedIndex: idx,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          indicatorColor: AppColors.bgWarm,
-          height: 66,
-          onDestinationSelected: (i) => context.go(_tabs[i]),
-          destinations: [
-            NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon: const Icon(Icons.home, color: AppColors.primary),
-              label: l10n.tabHome,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.chat_bubble_outline),
-              selectedIcon:
-                  const Icon(Icons.chat_bubble, color: AppColors.primary),
-              label: l10n.tabChat,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.grid_view_outlined),
-              selectedIcon:
-                  const Icon(Icons.grid_view, color: AppColors.primary),
-              label: l10n.tabUtilities,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.sports_esports_outlined),
-              selectedIcon:
-                  const Icon(Icons.sports_esports, color: AppColors.primary),
-              label: l10n.tabGames,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.menu),
-              selectedIcon: const Icon(Icons.menu, color: AppColors.primary),
-              label: l10n.tabMenu,
-            ),
-          ],
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            indicatorColor:
+                isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm,
+            labelTextStyle: WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(WidgetState.selected);
+              return TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected
+                    ? (isDark ? AppColors.darkPrimary : AppColors.primary)
+                    : (isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.textSecondary),
+              );
+            }),
+          ),
+          child: NavigationBar(
+            selectedIndex: idx,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            height: 64,
+            onDestinationSelected: (i) => context.go(_tabs[i]),
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: Icon(
+                  Icons.home_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabHome,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.chat_bubble_outline_rounded),
+                selectedIcon: Icon(
+                  Icons.chat_bubble_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabChat,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.grid_view_outlined),
+                selectedIcon: Icon(
+                  Icons.grid_view_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabUtilities,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.sports_esports_outlined),
+                selectedIcon: Icon(
+                  Icons.sports_esports_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabGames,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.menu_rounded),
+                selectedIcon: Icon(
+                  Icons.menu_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabMenu,
+              ),
+            ],
+          ),
         ),
       ),
     );

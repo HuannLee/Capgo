@@ -428,6 +428,33 @@ class ChatLocalDataSourceImpl implements ChatLocalDataSource {
     }
   }
 
+  String _formatLocalMessagePreview(
+    ChatMessageModel m, {
+    bool includeSender = false,
+  }) {
+    final trimmed = m.content.trim();
+    final String body;
+    if (m.messageType == 'image') {
+      if (trimmed.isNotEmpty) {
+        body = trimmed;
+      } else {
+        body = m.mediaUrls.length > 1
+            ? 'Đã gửi ${m.mediaUrls.length} ảnh'
+            : 'Đã gửi ảnh';
+      }
+    } else if (m.messageType == 'file') {
+      body = 'Đã gửi ${m.fileName ?? 'tài liệu'}';
+    } else {
+      body = trimmed;
+    }
+
+    if (body.isEmpty) return '';
+    if (includeSender && m.senderName.trim().isNotEmpty) {
+      return '${m.senderName.trim()}: $body';
+    }
+    return body;
+  }
+
   @override
   Future<List<ConversationModel>> getConversations({
     String filter = 'all',
@@ -444,7 +471,50 @@ class ChatLocalDataSourceImpl implements ChatLocalDataSource {
       where: where,
       orderBy: 'last_message_at DESC',
     );
-    return rows.map(ConversationModel.fromLocalMap).toList();
+    final convs = rows.map(ConversationModel.fromLocalMap).toList();
+    final hydrated = <ConversationModel>[];
+
+    for (final conv in convs) {
+      final latestRows = await db.query(
+        'messages_local',
+        where: 'conversation_id = ? AND is_sent = 1',
+        whereArgs: [conv.id],
+        orderBy: 'created_at DESC',
+        limit: 1,
+      );
+      if (latestRows.isNotEmpty) {
+        final latest = ChatMessageModel.fromLocalMap(latestRows.first);
+        if (conv.lastMessageText.trim().isEmpty ||
+            latest.createdAt.isAfter(conv.lastMessageAt)) {
+          final preview = _formatLocalMessagePreview(
+            latest,
+            includeSender: conv.isGroup,
+          );
+          if (preview.isNotEmpty) {
+            hydrated.add(
+              ConversationModel(
+                id: conv.id,
+                title: conv.title,
+                isGroup: conv.isGroup,
+                peerId: conv.peerId,
+                lastMessageText: preview,
+                lastMessageAt: latest.createdAt.isAfter(conv.lastMessageAt)
+                    ? latest.createdAt
+                    : conv.lastMessageAt,
+                unreadCount: conv.unreadCount,
+                permissionsMatrix: conv.permissionsMatrix,
+                requireApproval: conv.requireApproval,
+              ),
+            );
+            continue;
+          }
+        }
+      }
+      hydrated.add(conv);
+    }
+
+    hydrated.sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
+    return hydrated;
   }
 
   @override
@@ -691,9 +761,28 @@ class ChatLocalDataSourceImpl implements ChatLocalDataSource {
   Future<void> upsertConversations(List<ConversationModel> convs) async {
     final db = await _db.database;
     for (final c in convs) {
+      var convToSave = c;
+      if (c.lastMessageText.trim().isEmpty) {
+        final existing = await getConversationById(c.id);
+        if (existing != null && existing.lastMessageText.trim().isNotEmpty) {
+          convToSave = ConversationModel(
+            id: c.id,
+            title: c.title,
+            isGroup: c.isGroup,
+            peerId: c.peerId,
+            lastMessageText: existing.lastMessageText,
+            lastMessageAt: c.lastMessageAt.isAfter(existing.lastMessageAt)
+                ? c.lastMessageAt
+                : existing.lastMessageAt,
+            unreadCount: c.unreadCount,
+            permissionsMatrix: c.permissionsMatrix,
+            requireApproval: c.requireApproval,
+          );
+        }
+      }
       await db.insert(
         'conversations_local',
-        c.toLocalMap(),
+        convToSave.toLocalMap(),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
@@ -702,12 +791,44 @@ class ChatLocalDataSourceImpl implements ChatLocalDataSource {
   @override
   Future<void> upsertMessages(List<ChatMessageModel> messages) async {
     final db = await _db.database;
+    final latestByConv = <String, ChatMessageModel>{};
     for (final m in messages) {
       await db.insert(
         'messages_local',
         m.toLocalMap(),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+      if (m.isSent) {
+        final current = latestByConv[m.conversationId];
+        if (current == null || m.createdAt.isAfter(current.createdAt)) {
+          latestByConv[m.conversationId] = m;
+        }
+      }
+    }
+
+    for (final entry in latestByConv.entries) {
+      final conv = await getConversationById(entry.key);
+      if (conv == null) continue;
+      final latest = entry.value;
+      if (conv.lastMessageText.trim().isEmpty ||
+          latest.createdAt.isAfter(conv.lastMessageAt)) {
+        final preview = _formatLocalMessagePreview(
+          latest,
+          includeSender: conv.isGroup,
+        );
+        if (preview.isNotEmpty) {
+          await db.update(
+            'conversations_local',
+            {
+              'last_message_text': preview,
+              'last_message_at': latest.createdAt.toUtc().toIso8601String(),
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [conv.id],
+          );
+        }
+      }
     }
   }
 

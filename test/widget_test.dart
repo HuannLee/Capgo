@@ -13,7 +13,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Tình huống kiểm thử (09)'), findsOneWidget);
+    expect(find.text('Tình huống kiểm thử'), findsOneWidget);
     expect(find.text('Chưa có cuộc trò chuyện nào'), findsOneWidget);
   });
 }
