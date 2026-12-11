@@ -4,6 +4,7 @@ import '../../../../core/constants/env_config.dart';
 import '../models/feed_models.dart';
 
 abstract class FeedRemoteDataSource {
+  Future<Set<String>> fetchAcceptedFriendIds();
   Future<List<FeedPostModel>> fetchPosts();
   Future<void> upsertPost(FeedPostModel post);
   Future<void> deletePost(String postId);
@@ -98,10 +99,31 @@ class FeedRemoteDataSourceImpl implements FeedRemoteDataSource {
   }
 
   @override
+  Future<Set<String>> fetchAcceptedFriendIds() async {
+    if (!_canCallRemote) return const {};
+    final uid = _client.auth.currentUser!.id;
+    final ids = <String>{};
+    try {
+      final fRows = await _client
+          .from('friendships')
+          .select('requester_id, addressee_id')
+          .eq('status', 'accepted')
+          .or('requester_id.eq.$uid,addressee_id.eq.$uid');
+      for (final r in fRows as List) {
+        final reqId = r['requester_id'] as String?;
+        final addrId = r['addressee_id'] as String?;
+        if (reqId != null && reqId != uid) ids.add(reqId);
+        if (addrId != null && addrId != uid) ids.add(addrId);
+      }
+    } catch (_) {}
+    return ids;
+  }
+
+  @override
   Future<List<FeedPostModel>> fetchPosts() async {
     if (!_canCallRemote) return const [];
     final uid = _client.auth.currentUser!.id;
-    final friendIds = <String>{uid};
+    final friendIds = <String>{uid, ...await fetchAcceptedFriendIds()};
     final savedPostIds = <String>{};
     var myClass = '';
 
@@ -112,20 +134,6 @@ class FeedRemoteDataSourceImpl implements FeedRemoteDataSource {
           .eq('id', uid)
           .maybeSingle();
       myClass = (meRow?['class_name'] as String? ?? '').trim().toLowerCase();
-    } catch (_) {}
-
-    try {
-      final fRows = await _client
-          .from('friendships')
-          .select('requester_id, addressee_id')
-          .eq('status', 'accepted')
-          .or('requester_id.eq.$uid,addressee_id.eq.$uid');
-      for (final r in fRows as List) {
-        final reqId = r['requester_id'] as String?;
-        final addrId = r['addressee_id'] as String?;
-        if (reqId != null) friendIds.add(reqId);
-        if (addrId != null) friendIds.add(addrId);
-      }
     } catch (_) {}
 
     try {

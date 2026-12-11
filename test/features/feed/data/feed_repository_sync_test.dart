@@ -232,4 +232,52 @@ void main() {
     verify(() => mockLocal.markNotificationRead(sampleNotif.id)).called(1);
     verify(() => mockRemote.markNotificationReadRemote(sampleNotif.id)).called(1);
   });
+
+  test('getPosts(filter: friends) merges local & remote accepted friendIds',
+      () async {
+    final friendPublicPost = FeedPostModel(
+      id: postId,
+      authorId: otherUserId,
+      authorName: 'Quang Duy',
+      authorSubtitle: 'Toàn trường VKU',
+      content: 'Bài công khai của bạn bè',
+      topic: 'Chia sẻ học tập',
+      hashtags: const [],
+      imageUrls: const [],
+      visibility: 'public',
+      likesCount: 0,
+      commentsCount: 0,
+      isLiked: false,
+      isSaved: false,
+      createdAt: DateTime(2026, 12, 11),
+    );
+
+    when(() => mockRemote.fetchPosts())
+        .thenAnswer((_) async => [friendPublicPost]);
+    when(() => mockLocal.upsertPosts(any())).thenAnswer((_) async {});
+    when(() => mockLocal.getLocalAcceptedFriendIds())
+        .thenAnswer((_) async => const {'local-friend-1'});
+    when(() => mockRemote.fetchAcceptedFriendIds())
+        .thenAnswer((_) async => const {otherUserId});
+    when(
+      () => mockLocal.getPosts(
+        filter: 'friends',
+        acceptedFriendIds: {'local-friend-1', otherUserId},
+        currentUserId: any(named: 'currentUserId'),
+        isDemo: false,
+      ),
+    ).thenAnswer((_) async => [friendPublicPost]);
+
+    final res = await repository.getPosts(filter: 'friends');
+    expect(res.isRight(), isTrue);
+    expect(res.getOrElse((_) => const []), [friendPublicPost]);
+    verify(
+      () => mockLocal.getPosts(
+        filter: 'friends',
+        acceptedFriendIds: {'local-friend-1', otherUserId},
+        currentUserId: any(named: 'currentUserId'),
+        isDemo: false,
+      ),
+    ).called(1);
+  });
 }

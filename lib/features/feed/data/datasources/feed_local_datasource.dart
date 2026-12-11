@@ -9,7 +9,13 @@ import '../models/feed_models.dart';
 
 abstract class FeedLocalDataSource {
   Future<void> seedInitialFeedIfEmpty(String currentUserId);
-  Future<List<FeedPostModel>> getPosts({String filter = 'all'});
+  Future<Set<String>> getLocalAcceptedFriendIds();
+  Future<List<FeedPostModel>> getPosts({
+    String filter = 'all',
+    Set<String>? acceptedFriendIds,
+    String? currentUserId,
+    bool isDemo = false,
+  });
   Future<void> upsertPost(FeedPostModel post);
   Future<void> upsertPosts(List<FeedPostModel> posts);
   Future<FeedPostModel?> getPostById(String postId);
@@ -260,23 +266,50 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
   }
 
   @override
-  Future<List<FeedPostModel>> getPosts({String filter = 'all'}) async {
+  Future<Set<String>> getLocalAcceptedFriendIds() async {
     final db = await _db.database;
-    String? where;
-    List<Object?>? whereArgs;
-    if (filter == 'friends') {
-      where = "visibility IN ('friends', 'class')";
-    } else if (filter == 'group') {
-      where = "visibility = ?";
-      whereArgs = ['group'];
-    }
+    final rows = await db.query(
+      'friendships_local',
+      columns: ['peer_id'],
+      where: 'status = ?',
+      whereArgs: ['accepted'],
+    );
+    return rows
+        .map((r) => (r['peer_id'] as String?)?.trim() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+  }
+
+  @override
+  Future<List<FeedPostModel>> getPosts({
+    String filter = 'all',
+    Set<String>? acceptedFriendIds,
+    String? currentUserId,
+    bool isDemo = false,
+  }) async {
+    final db = await _db.database;
     final rows = await db.query(
       'posts_local',
-      where: where,
-      whereArgs: whereArgs,
+      where: filter == 'group' ? 'visibility = ?' : null,
+      whereArgs: filter == 'group' ? ['group'] : null,
       orderBy: 'created_at DESC',
     );
-    return rows.map(FeedPostModel.fromLocalMap).toList();
+    final posts = rows.map(FeedPostModel.fromLocalMap).toList();
+    if (filter == 'friends') {
+      final friendSet = acceptedFriendIds ?? const <String>{};
+      return posts.where((p) {
+        if (isDemo) {
+          return friendSet.contains(p.authorId) ||
+              p.visibility == 'friends' ||
+              p.visibility == 'class';
+        }
+        return friendSet.contains(p.authorId) ||
+            (currentUserId != null &&
+                p.authorId == currentUserId &&
+                p.visibility == 'friends');
+      }).toList();
+    }
+    return posts;
   }
 
   @override

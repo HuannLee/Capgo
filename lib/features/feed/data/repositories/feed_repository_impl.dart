@@ -67,8 +67,10 @@ class FeedRepositoryImpl implements FeedRepository {
     String filter = 'all',
   }) async {
     try {
-      if (await _isDemoUser()) {
-        await _local.seedInitialFeedIfEmpty(_currentUserId);
+      final uid = _currentUserId;
+      final isDemo = await _isDemoUser();
+      if (isDemo) {
+        await _local.seedInitialFeedIfEmpty(uid);
       }
       if (await _networkInfo.isConnected) {
         try {
@@ -80,7 +82,23 @@ class FeedRepositoryImpl implements FeedRepository {
           // Giữ cache local nếu remote tạm lỗi hoặc chưa có bảng
         }
       }
-      final localPosts = await _local.getPosts(filter: filter);
+      Set<String>? acceptedFriendIds;
+      if (filter == 'friends') {
+        acceptedFriendIds = <String>{
+          ...await _local.getLocalAcceptedFriendIds(),
+        };
+        if (await _networkInfo.isConnected) {
+          try {
+            acceptedFriendIds.addAll(await _remote.fetchAcceptedFriendIds());
+          } catch (_) {}
+        }
+      }
+      final localPosts = await _local.getPosts(
+        filter: filter,
+        acceptedFriendIds: acceptedFriendIds,
+        currentUserId: uid,
+        isDemo: isDemo,
+      );
       return Right(localPosts);
     } catch (e) {
       return Left(CacheFailure('Không thể tải bảng tin: $e'));
