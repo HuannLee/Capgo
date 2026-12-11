@@ -4,27 +4,30 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/sync/sync_engine.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 
-/// Màn hình 08.15 - Menu điều hướng cá nhân (có Dark Mode, Xóa tài khoản 08.07 & Đăng xuất 09.06).
+/// Màn hình 08.15 - Menu điều hướng cá nhân (hỗ trợ VI/EN, Dark Mode, Hồ sơ 08.01, Xóa tài khoản 08.07 & Đăng xuất 09.06).
 class MenuScreen extends ConsumerWidget {
   const MenuScreen({super.key});
 
-  void _confirmLogout(BuildContext context, WidgetRef ref) {
+  void _confirmLogout(BuildContext context, WidgetRef ref, AppStrings l10n) {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Đăng xuất khỏi CapGo?'),
-        content: const Text(
-          'Dữ liệu offline chưa đồng bộ sẽ được giữ lại trên thiết bị.',
+        title: Text(l10n.isEnglish ? 'Log out of CapGo?' : 'Đăng xuất khỏi CapGo?'),
+        content: Text(
+          l10n.isEnglish
+              ? 'Unsynced offline changes remain safely stored on this device.'
+              : 'Dữ liệu offline chưa đồng bộ sẽ được giữ lại trên thiết bị.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Hủy'),
+            child: Text(l10n.cancel),
           ),
           TextButton(
             onPressed: () async {
@@ -32,9 +35,9 @@ class MenuScreen extends ConsumerWidget {
               await ref.read(authControllerProvider.notifier).logout();
               if (context.mounted) context.go('/login');
             },
-            child: const Text(
-              'Đăng xuất',
-              style: TextStyle(color: AppColors.danger),
+            child: Text(
+              l10n.logout,
+              style: const TextStyle(color: AppColors.danger),
             ),
           ),
         ],
@@ -43,18 +46,28 @@ class MenuScreen extends ConsumerWidget {
   }
 
   /// Bắt buộc theo Apple Guideline 5.1.1(v) & Google Play Data Safety (Slide Tuần 12)
-  void _confirmDeleteAccount(BuildContext context, WidgetRef ref) {
+  void _confirmDeleteAccount(
+    BuildContext context,
+    WidgetRef ref,
+    AppStrings l10n,
+  ) {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Xóa tài khoản & dữ liệu?'),
-        content: const Text(
-          'Thao tác này sẽ xóa vĩnh viễn tài khoản và toàn bộ dữ liệu học tập, tài chính của bạn.',
+        title: Text(
+          l10n.isEnglish
+              ? 'Delete account & all data?'
+              : 'Xóa tài khoản & dữ liệu?',
+        ),
+        content: Text(
+          l10n.isEnglish
+              ? 'This permanently deletes your account, study history, and finance data.'
+              : 'Thao tác này sẽ xóa vĩnh viễn tài khoản và toàn bộ dữ liệu học tập, tài chính của bạn.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Hủy'),
+            child: Text(l10n.cancel),
           ),
           TextButton(
             onPressed: () async {
@@ -64,9 +77,9 @@ class MenuScreen extends ConsumerWidget {
                   .deleteAccount();
               if (ok && context.mounted) context.go('/login');
             },
-            child: const Text(
-              'Xóa vĩnh viễn',
-              style: TextStyle(
+            child: Text(
+              l10n.isEnglish ? 'Delete permanently' : 'Xóa vĩnh viễn',
+              style: const TextStyle(
                 color: AppColors.danger,
                 fontWeight: FontWeight.w700,
               ),
@@ -82,13 +95,15 @@ class MenuScreen extends ConsumerWidget {
     final user = ref.watch(authControllerProvider).user;
     final prefs = ref.watch(themeControllerProvider);
     final isDark = prefs.themeMode == ThemeMode.dark;
+    final l10n = AppStrings.fromLocale(prefs.locale);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Menu')),
+      appBar: AppBar(title: Text(l10n.menuTitle)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           PaperCard(
+            onTap: () => context.push('/profile'),
             child: Row(
               children: [
                 CircleAvatar(
@@ -128,6 +143,62 @@ class MenuScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          PaperCard(
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.person_outline,
+                      color: AppColors.primary),
+                  title: Text(l10n.viewProfile),
+                  subtitle: Text(l10n.viewProfileSub),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/profile'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading:
+                      const Icon(Icons.badge_outlined, color: AppColors.primary),
+                  title: Text(l10n.editProfileTitle),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/profile/edit'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.bookmark_border,
+                      color: AppColors.primary),
+                  title: Text(l10n.savedItemsTitle),
+                  subtitle: Text(l10n.savedItemsSub),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/profile/saved'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.account_balance_wallet_outlined,
+                      color: AppColors.primary),
+                  title: Text(l10n.financeTitle),
+                  subtitle: Text(l10n.financeSub),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/finance'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.groups_2_outlined,
+                      color: AppColors.primary),
+                  title: Text(l10n.communityTitle),
+                  subtitle: Text(l10n.communitySub),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/community'),
+                ),
               ],
             ),
           ),
@@ -137,9 +208,11 @@ class MenuScreen extends ConsumerWidget {
               children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Giao diện tối (Dark Mode)',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Tuỳ chỉnh giao diện (08.13)'),
+                  title: Text(
+                    l10n.darkModeTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(l10n.darkModeSub),
                   value: isDark,
                   activeThumbColor: AppColors.primary,
                   onChanged: (v) {
@@ -151,22 +224,57 @@ class MenuScreen extends ConsumerWidget {
                 const Divider(),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.sync_outlined,
+                  leading: const Icon(Icons.palette_outlined,
                       color: AppColors.primary),
-                  title: const Text('Đồng bộ Offline ngay'),
+                  title: Text(l10n.appearanceLanguageTitle),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/profile/settings?tab=1'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_none_rounded,
+                      color: AppColors.primary),
+                  title: Text(l10n.notificationsRemindersTitle),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/profile/settings?tab=0'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.shield_outlined,
+                      color: AppColors.primary),
+                  title: Text(l10n.privacySecurityTitle),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/profile/privacy-security?tab=0'),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading:
+                      const Icon(Icons.sync_outlined, color: AppColors.primary),
+                  title: Text(l10n.syncNowTitle),
                   subtitle: FutureBuilder<int>(
-                    future: sl<SyncEngine>().getPendingCount(),
+                    future: sl.isRegistered<SyncEngine>()
+                        ? sl<SyncEngine>().getPendingCount()
+                        : Future.value(0),
                     builder: (_, snap) => Text(
-                      'Hàng đợi LWW: ${snap.data ?? 0} bản ghi chờ đồng bộ',
+                      l10n.syncQueueSub(snap.data ?? 0),
                       style: const TextStyle(fontSize: 12),
                     ),
                   ),
                   onTap: () async {
-                    await sl<SyncEngine>().flushQueue();
+                    if (sl.isRegistered<SyncEngine>()) {
+                      await sl<SyncEngine>().flushQueue();
+                    }
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Đã kiểm tra & đồng bộ hàng đợi Offline'),
+                        SnackBar(
+                          content: Text(
+                            l10n.isEnglish
+                                ? 'Offline LWW queue checked & synced'
+                                : 'Đã kiểm tra & đồng bộ hàng đợi Offline',
+                          ),
                         ),
                       );
                     }
@@ -175,21 +283,10 @@ class MenuScreen extends ConsumerWidget {
                 const Divider(),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.groups_2_outlined,
-                      color: AppColors.primary),
-                  title: const Text('Cộng đồng & Đời sống học đường (04.01)'),
-                  subtitle:
-                      const Text('CLB, Sự kiện QR, Bản đồ VKU, Phòng tự học'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/community'),
-                ),
-                const Divider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.bug_report_outlined,
                       color: AppColors.primary),
-                  title: const Text('Bộ tình huống kiểm thử (09.00)'),
-                  subtitle: const Text('Trạng thái lỗi, trống & xác nhận'),
+                  title: Text(l10n.testingStatesTitle),
+                  subtitle: Text(l10n.testingStatesSub),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/testing-states'),
                 ),
@@ -203,22 +300,22 @@ class MenuScreen extends ConsumerWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.logout, color: AppColors.primary),
-                  title: const Text('Đăng xuất'),
-                  onTap: () => _confirmLogout(context, ref),
+                  title: Text(l10n.logout),
+                  onTap: () => _confirmLogout(context, ref, l10n),
                 ),
                 const Divider(),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading:
                       const Icon(Icons.delete_forever, color: AppColors.danger),
-                  title: const Text(
-                    'Xóa tài khoản & toàn bộ dữ liệu',
-                    style: TextStyle(
+                  title: Text(
+                    l10n.deleteAccount,
+                    style: const TextStyle(
                       color: AppColors.danger,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  onTap: () => _confirmDeleteAccount(context, ref),
+                  onTap: () => _confirmDeleteAccount(context, ref, l10n),
                 ),
               ],
             ),

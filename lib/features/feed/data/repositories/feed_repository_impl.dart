@@ -98,9 +98,12 @@ class FeedRepositoryImpl implements FeedRepository {
         id: _uuid.v4(),
         authorId: authorId.isEmpty ? _currentUserId : authorId,
         authorName: authorName.isEmpty ? 'Nguyễn An' : authorName,
-        authorSubtitle: visibility == 'group'
-            ? topic
-            : (visibility == 'class' ? 'Lớp CNTT 24A' : 'Bạn bè'),
+        authorSubtitle: switch (visibility) {
+          'group' => topic,
+          'public' => 'Toàn trường VKU',
+          'class' => 'Cùng lớp',
+          _ => 'Bạn bè',
+        },
         content: content,
         topic: topic,
         hashtags: hashtags,
@@ -113,12 +116,24 @@ class FeedRepositoryImpl implements FeedRepository {
         createdAt: DateTime.now(),
       );
       await _local.upsertPost(post);
-      await _syncEngine.enqueue(
-        tableName: 'posts',
-        recordId: post.id,
-        operation: SyncOperation.upsert,
-        payload: post.toSupabasePayload(),
-      );
+
+      var syncedDirectly = false;
+      if (await _networkInfo.isConnected) {
+        try {
+          await _remote.upsertPost(post);
+          syncedDirectly = true;
+        } catch (_) {
+          // Đẩy xuống hàng đợi Offline LWW nếu remote tạm lỗi
+        }
+      }
+      if (!syncedDirectly) {
+        await _syncEngine.enqueue(
+          tableName: 'posts',
+          recordId: post.id,
+          operation: SyncOperation.upsert,
+          payload: post.toSupabasePayload(),
+        );
+      }
       return Right(post);
     } catch (e) {
       return Left(CacheFailure('Không thể lưu bài viết: $e'));

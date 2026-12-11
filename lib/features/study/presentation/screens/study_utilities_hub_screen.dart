@@ -1,15 +1,44 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../domain/schedule_event.dart';
+import '../providers/study_schedule_providers.dart';
+import 'study_calendar_screen.dart';
 
 /// Màn hình 05.01 - Tổng quan tiện ích học tập & Tài chính (tab Tiện ích).
-class StudyUtilitiesHubScreen extends StatelessWidget {
+class StudyUtilitiesHubScreen extends ConsumerWidget {
   const StudyUtilitiesHubScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userId = ref.watch(
+      authControllerProvider.select((state) => state.user?.id),
+    );
+    const unavailable = ('—', 'Không thể tải lịch hẹn hôm nay');
+    final (appointmentCount, calendarSubtitle) = userId == null
+        ? ('—', 'Đăng nhập để xem lịch học')
+        : ref
+              .watch(scheduleEventsProvider(userId))
+              .when(
+                loading: () => ('…', 'Đang tải lịch hẹn hôm nay'),
+                error: (_, _) => unavailable,
+                data: (result) => result.match((_) => unavailable, (events) {
+                  final count = scheduleOccurrencesOn(
+                    events,
+                    DateTime.now(),
+                  ).length;
+                  return (
+                    '$count',
+                    count == 0
+                        ? 'Hôm nay chưa có lịch hẹn'
+                        : 'Hôm nay có $count lịch hẹn',
+                  );
+                }),
+              );
     return Scaffold(
       appBar: AppBar(title: const Text('Tiện ích sinh viên')),
       body: ListView(
@@ -22,12 +51,16 @@ class StudyUtilitiesHubScreen extends StatelessWidget {
           const SizedBox(height: 14),
           PaperCard(
             backgroundColor: AppColors.bgWarm,
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _StatItem(value: '3', label: 'Lịch hẹn'),
-                _StatItem(value: '2', label: 'Deadline gần'),
-                _StatItem(value: '3.20', label: 'GPA tích lũy'),
+                _StatItem(
+                  key: const ValueKey('today-appointment-count'),
+                  value: appointmentCount,
+                  label: 'Lịch hẹn hôm nay',
+                ),
+                const _StatItem(value: '2', label: 'Deadline gần'),
+                const _StatItem(value: '3.20', label: 'GPA tích lũy'),
               ],
             ),
           ),
@@ -40,8 +73,17 @@ class StudyUtilitiesHubScreen extends StatelessWidget {
           _UtilityTile(
             icon: Icons.calendar_today_outlined,
             title: 'Lịch học & Thời khóa biểu',
-            subtitle: 'Hôm nay có 3 lịch hẹn',
-            onTap: () {},
+            subtitle: calendarSubtitle,
+            onTap: () async {
+              await Navigator.of(context, rootNavigator: true).push<void>(
+                MaterialPageRoute(builder: (_) => const StudyCalendarScreen()),
+              );
+              if (!context.mounted) return;
+              final currentUserId = ref.read(authControllerProvider).user?.id;
+              if (currentUserId != null) {
+                ref.invalidate(scheduleEventsProvider(currentUserId));
+              }
+            },
           ),
           const SizedBox(height: 10),
           _UtilityTile(
@@ -92,7 +134,7 @@ class StudyUtilitiesHubScreen extends StatelessWidget {
 class _StatItem extends StatelessWidget {
   final String value;
   final String label;
-  const _StatItem({required this.value, required this.label});
+  const _StatItem({super.key, required this.value, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -148,13 +190,21 @@ class _UtilityTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 14)),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(subtitle,
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary)),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
               ],
             ),
           ),

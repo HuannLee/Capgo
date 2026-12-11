@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/constants/vku_constants.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../domain/entities/user_profile.dart';
 import '../../domain/usecases/auth_usecases.dart';
@@ -79,7 +80,8 @@ class AuthController extends Notifier<AuthState> {
     required String fullName,
     required String studentId,
     required String className,
-    required String university,
+    required String major,
+    String university = VkuConstants.universityName,
     required String email,
     required String password,
     required bool acceptedTerms,
@@ -89,6 +91,7 @@ class AuthController extends Notifier<AuthState> {
       fullName: fullName,
       studentId: studentId,
       className: className,
+      major: major,
       university: university,
       email: email,
       password: password,
@@ -132,6 +135,10 @@ class AuthController extends Notifier<AuthState> {
   Future<void> logout() async {
     await sl<LogoutUseCase>()();
     state = const AuthState();
+  }
+
+  void updateCachedUser(UserProfile updated) {
+    state = state.copyWith(user: updated, clearError: true);
   }
 
   Future<bool> deleteAccount() async {

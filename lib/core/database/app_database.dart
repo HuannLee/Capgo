@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 9;
+  static const int _dbVersion = 10;
 
   Database? _database;
 
@@ -47,6 +47,15 @@ class AppDatabase {
         class_name TEXT NOT NULL,
         university TEXT NOT NULL,
         bio TEXT NOT NULL,
+        major TEXT NOT NULL DEFAULT 'Công nghệ thông tin',
+        cohort TEXT NOT NULL DEFAULT '2024 – 2028',
+        avatar_url TEXT,
+        theme_mode TEXT NOT NULL DEFAULT 'light',
+        font_scale TEXT NOT NULL DEFAULT 'medium',
+        reduce_motion INTEGER NOT NULL DEFAULT 0,
+        language TEXT NOT NULL DEFAULT 'vi',
+        privacy_settings_json TEXT NOT NULL DEFAULT '{"profile_visibility":"everyone","show_school_major":true,"show_email":false,"show_online":true,"filter_stranger_messages":true}',
+        notification_settings_json TEXT NOT NULL DEFAULT '{"push_enabled":true,"messages":true,"friend_requests":true,"comments":true,"study_reminders":true,"sound":true,"class_remind_minutes":15,"deadline_remind_days":1,"daily_repeat":true}',
         updated_at TEXT NOT NULL
       )
     ''');
@@ -75,6 +84,7 @@ class AppDatabase {
     await _createCallTables(db);
     await _createCommunityTables(db);
     await _createSemesterTable(db);
+    await _createProfileTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS schedule_events_local (
@@ -133,10 +143,15 @@ class AppDatabase {
         category TEXT NOT NULL,
         note TEXT,
         merchant_name TEXT,
+        receipt_image_url TEXT,
+        ocr_raw_text TEXT,
+        ocr_latency_ms INTEGER,
         transaction_date TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
     ''');
+
+    await _createFinanceTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS documents_local (
@@ -160,6 +175,7 @@ class AppDatabase {
         duration_seconds INTEGER NOT NULL,
         moves_count INTEGER NOT NULL,
         score INTEGER NOT NULL,
+        won INTEGER NOT NULL DEFAULT 1,
         updated_at TEXT NOT NULL
       )
     ''');
@@ -190,26 +206,61 @@ class AppDatabase {
     if (oldVersion < 5) {
       await _createCommunityTables(db);
     }
-    if (oldVersion < 6) {
-      await _createSemesterTable(db);
+    if (oldVersion < 10) {
+      await _upgradeMergedSchema(db);
     }
-    if (oldVersion < 7) {
-      await db.execute('ALTER TABLE courses_local ADD COLUMN semester_id TEXT');
-      await _createSemesterCourseIndex(db);
-    }
-    if (oldVersion < 8) {
-      for (final column in const [
-        'class_code TEXT',
-        'class_weekday INTEGER',
-        'class_start_minute INTEGER',
-        'class_end_minute INTEGER',
-        'class_room TEXT',
-      ]) {
-        await db.execute('ALTER TABLE courses_local ADD COLUMN $column');
+  }
+
+  Future<void> _upgradeMergedSchema(Database db) async {
+    // The Study and develop branches assigned versions 6–8 independently.
+    // Check the installed schema before applying either branch's additions.
+    await _createSemesterTable(db);
+    await _addMissingColumns(db, 'courses_local', const [
+      'semester_id TEXT',
+      'class_code TEXT',
+      'class_weekday INTEGER',
+      'class_start_minute INTEGER',
+      'class_end_minute INTEGER',
+      'class_room TEXT',
+    ]);
+    await _createSemesterCourseIndex(db);
+    await _createExamTable(db);
+
+    await _addMissingColumns(db, 'transactions_local', const [
+      'receipt_image_url TEXT',
+      'ocr_raw_text TEXT',
+      'ocr_latency_ms INTEGER',
+    ]);
+    await _createFinanceTables(db);
+    await _addMissingColumns(db, 'game_scores_local', const [
+      'won INTEGER NOT NULL DEFAULT 1',
+    ]);
+    await _addMissingColumns(db, 'profiles_local', const [
+      "major TEXT NOT NULL DEFAULT 'Công nghệ thông tin'",
+      "cohort TEXT NOT NULL DEFAULT '2024 – 2028'",
+      'avatar_url TEXT',
+      "theme_mode TEXT NOT NULL DEFAULT 'light'",
+      "font_scale TEXT NOT NULL DEFAULT 'medium'",
+      'reduce_motion INTEGER NOT NULL DEFAULT 0',
+      "language TEXT NOT NULL DEFAULT 'vi'",
+      '''privacy_settings_json TEXT NOT NULL DEFAULT '{"profile_visibility":"everyone","show_school_major":true,"show_email":false,"filter_stranger_messages":true}' ''',
+      '''notification_settings_json TEXT NOT NULL DEFAULT '{"push_enabled":true,"messages":true,"friend_requests":true,"comments":true,"study_reminders":true,"sound":true,"class_remind_minutes":15,"deadline_remind_days":1,"daily_repeat":true}' ''',
+    ]);
+    await _createProfileTables(db);
+  }
+
+  Future<void> _addMissingColumns(
+    Database db,
+    String table,
+    List<String> definitions,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($table)');
+    final existing = columns.map((column) => column['name']).toSet();
+    for (final definition in definitions) {
+      final name = definition.split(' ').first;
+      if (!existing.contains(name)) {
+        await db.execute('ALTER TABLE $table ADD COLUMN $definition');
       }
-    }
-    if (oldVersion < 9) {
-      await _createExamTable(db);
     }
   }
 
@@ -551,6 +602,133 @@ class AppDatabase {
     ''');
   }
 
+  Future<void> _createFinanceTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS budgets_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        month_key TEXT NOT NULL,
+        limit_amount INTEGER NOT NULL,
+        alert_enabled INTEGER NOT NULL DEFAULT 1,
+        alert_threshold_percent INTEGER NOT NULL DEFAULT 80,
+        updated_at TEXT NOT NULL,
+        UNIQUE(user_id, category, month_key)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS savings_goals_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        target_amount INTEGER NOT NULL,
+        current_amount INTEGER NOT NULL DEFAULT 0,
+        target_date TEXT NOT NULL,
+        monthly_suggestion INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS recurring_transactions_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        category TEXT NOT NULL,
+        frequency TEXT NOT NULL,
+        day_of_period INTEGER NOT NULL DEFAULT 1,
+        next_due_date TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS group_funds_local (
+        id TEXT PRIMARY KEY,
+        creator_id TEXT NOT NULL,
+        group_name TEXT NOT NULL,
+        balance INTEGER NOT NULL DEFAULT 0,
+        member_names_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS group_fund_entries_local (
+        id TEXT PRIMARY KEY,
+        fund_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        member_name TEXT NOT NULL,
+        entry_type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        description TEXT NOT NULL,
+        confirmed_count INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bill_splits_local (
+        id TEXT PRIMARY KEY,
+        creator_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        total_amount INTEGER NOT NULL,
+        split_mode TEXT NOT NULL,
+        participants_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS debt_records_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        counterparty_name TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        description TEXT NOT NULL,
+        due_date TEXT,
+        is_settled INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createProfileTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS blocked_users_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        blocked_user_id TEXT NOT NULL,
+        blocked_name TEXT NOT NULL,
+        blocked_username TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(user_id, blocked_user_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS saved_items_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        item_type TEXT NOT NULL,
+        reference_id TEXT,
+        title TEXT NOT NULL,
+        subtitle TEXT,
+        url TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> clearSocialSessionCache() async {
     final db = await database;
     for (final table in const [
@@ -602,8 +780,17 @@ class AppDatabase {
       'courses_local',
       'deadlines_local',
       'transactions_local',
+      'budgets_local',
+      'savings_goals_local',
+      'recurring_transactions_local',
+      'group_funds_local',
+      'group_fund_entries_local',
+      'bill_splits_local',
+      'debt_records_local',
       'documents_local',
       'game_scores_local',
+      'blocked_users_local',
+      'saved_items_local',
     ]) {
       await db.delete(table);
     }

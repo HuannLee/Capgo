@@ -1,5 +1,6 @@
 import 'package:fpdart/fpdart.dart';
 
+import '../../../../core/constants/vku_constants.dart';
 import '../../../../core/errors/failures.dart';
 import '../entities/user_profile.dart';
 import '../repositories/auth_repository.dart';
@@ -47,17 +48,22 @@ class RegisterUseCase {
     required String fullName,
     required String studentId,
     required String className,
-    required String university,
+    String major = '',
+    String university = VkuConstants.universityName,
     required String email,
     required String password,
     required bool acceptedTerms,
   }) async {
     if (fullName.trim().isEmpty ||
         studentId.trim().isEmpty ||
-        className.trim().isEmpty ||
-        university.trim().isEmpty) {
+        className.trim().isEmpty) {
       return const Left(
         ValidationFailure('Vui lòng điền đầy đủ thông tin sinh viên.'),
+      );
+    }
+    if (major.trim().isEmpty) {
+      return const Left(
+        ValidationFailure('Vui lòng chọn ngành học của bạn tại VKU.'),
       );
     }
     if (!email.trim().contains('@')) {
@@ -77,7 +83,10 @@ class RegisterUseCase {
       fullName: fullName.trim(),
       studentId: studentId.trim(),
       className: className.trim(),
-      university: university.trim(),
+      major: major.trim(),
+      university: university.trim().isEmpty
+          ? VkuConstants.universityName
+          : university.trim(),
       email: email.trim(),
       password: password,
     );

@@ -26,6 +26,19 @@ import '../../features/feed/data/datasources/feed_remote_datasource.dart';
 import '../../features/feed/data/repositories/feed_repository_impl.dart';
 import '../../features/feed/domain/repositories/feed_repository.dart';
 import '../../features/feed/domain/usecases/feed_usecases.dart';
+import '../../features/finance/data/datasources/finance_local_datasource.dart';
+import '../../features/finance/data/repositories/finance_repository_impl.dart';
+import '../../features/finance/domain/repositories/finance_repository.dart';
+import '../../features/finance/domain/usecases/finance_usecases.dart';
+import '../../features/games/data/datasources/games_local_datasource.dart';
+import '../../features/games/data/datasources/games_remote_datasource.dart';
+import '../../features/games/data/repositories/games_repository_impl.dart';
+import '../../features/games/domain/repositories/games_repository.dart';
+import '../../features/games/domain/usecases/games_usecases.dart';
+import '../../features/profile/data/datasources/profile_local_datasource.dart';
+import '../../features/profile/data/repositories/profile_repository_impl.dart';
+import '../../features/profile/domain/repositories/profile_repository.dart';
+import '../../features/profile/domain/usecases/profile_usecases.dart';
 import '../../features/study/data/repositories/course_repository_impl.dart';
 import '../../features/study/data/repositories/exam_repository_impl.dart';
 import '../../features/study/data/repositories/semester_repository_impl.dart';
@@ -169,4 +182,52 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton(() => GetExamDetailsUseCase(sl()));
   sl.registerLazySingleton(() => ManageExamChecklistUseCase(sl()));
   sl.registerLazySingleton(() => CreateExamUseCase(sl()));
+
+  // Feature 06 (TV3 Chặng 1): Student Finance & On-Device Receipt OCR
+  sl.registerLazySingleton<FinanceLocalDataSource>(
+    () => FinanceLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton<FinanceRepository>(
+    () => FinanceRepositoryImpl(local: sl(), syncEngine: sl()),
+  );
+  sl.registerLazySingleton(() => GetFinanceDashboardUseCase(sl()));
+  sl.registerLazySingleton(() => SaveTransactionUseCase(sl()));
+  sl.registerLazySingleton(() => DeleteTransactionUseCase(sl()));
+  sl.registerLazySingleton(() => ManageBudgetsUseCase(sl()));
+  sl.registerLazySingleton(() => ManageSavingsUseCase(sl()));
+  sl.registerLazySingleton(() => ManageRecurringUseCase(sl()));
+  sl.registerLazySingleton(() => ManageGroupFinanceUseCase(sl()));
+
+  // Feature 07 (TV3 Chặng 2): Entertainment Hub & Minigames
+  sl.registerLazySingleton<GamesLocalDataSource>(
+    () => GamesLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton<GamesRemoteDataSource>(
+    () => GamesRemoteDataSourceImpl(),
+  );
+  sl.registerLazySingleton<GamesRepository>(
+    () => GamesRepositoryImpl(
+      local: sl(),
+      remote: sl(),
+      networkInfo: sl(),
+      syncEngine: sl(),
+    ),
+  );
+  sl.registerLazySingleton(() => GetLeaderboardUseCase(sl()));
+  sl.registerLazySingleton(() => RecordGameScoreUseCase(sl()));
+
+  // Feature 08 (TV3 Chặng 3): Profile, Privacy, Settings & Appearance
+  sl.registerLazySingleton<ProfileLocalDataSource>(
+    () => ProfileLocalDataSourceImpl(sl()),
+  );
+  sl.registerLazySingleton<ProfileRepository>(
+    () => ProfileRepositoryImpl(local: sl(), syncEngine: sl()),
+  );
+  sl.registerLazySingleton(() => GetProfileBundleUseCase(sl()));
+  sl.registerLazySingleton(() => UpdateProfileUseCase(sl()));
+  sl.registerLazySingleton(() => UpdateStudentInfoUseCase(sl()));
+  sl.registerLazySingleton(() => UpdateSettingsUseCase(sl()));
+  sl.registerLazySingleton(() => ChangePasswordUseCase(sl()));
+  sl.registerLazySingleton(() => ManageSavedItemsUseCase(sl()));
+  sl.registerLazySingleton(() => ManageBlockedUsersUseCase(sl()));
 }

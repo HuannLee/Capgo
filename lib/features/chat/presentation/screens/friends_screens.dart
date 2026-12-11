@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../controllers/chat_controller.dart';
 
@@ -17,7 +18,7 @@ class FriendsHubScreen extends ConsumerStatefulWidget {
 }
 
 class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
-  String _scopeFilter = 'school';
+  String _scopeFilter = 'suggested';
   final _searchCtrl = TextEditingController();
 
   @override
@@ -60,20 +61,48 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final me = ref.watch(authControllerProvider).user;
+    final myMajor = me?.major.trim() ?? '';
+    final myClass = me?.className.trim() ?? '';
     final state = ref.watch(friendsControllerProvider);
     final q = _searchCtrl.text.trim().toLowerCase();
 
+    bool isSameClass(FriendPeerEntity p) =>
+        myClass.isNotEmpty &&
+        p.className.trim().toLowerCase() == myClass.toLowerCase();
+
+    bool isSameMajor(FriendPeerEntity p) =>
+        myMajor.isNotEmpty &&
+        p.major.trim().toLowerCase() == myMajor.toLowerCase();
+
     final discovery = state.discoveryPeers.where((p) {
       if (q.isNotEmpty &&
-          !('${p.fullName} ${p.username} ${p.className} ${p.major} ${p.commonCourses}'
+          !('${p.fullName} ${p.username} ${p.className} ${p.major}'
               .toLowerCase()
               .contains(q))) {
         return false;
       }
-      if (_scopeFilter == 'major') return p.major.contains('Công nghệ');
-      if (_scopeFilter == 'course') return p.commonCourses.isNotEmpty;
+      if (_scopeFilter == 'major') return isSameMajor(p);
+      if (_scopeFilter == 'class') return isSameClass(p);
       return true;
     }).toList();
+
+    if (_scopeFilter == 'suggested') {
+      discovery.sort((a, b) {
+        int score(FriendPeerEntity p) =>
+            (isSameClass(p) ? 2 : 0) + (isSameMajor(p) ? 1 : 0);
+        return score(b).compareTo(score(a));
+      });
+    }
+
+    final emptyTitle = switch (_scopeFilter) {
+      'major' => 'Chưa có bạn khác cùng ngành'
+          '${myMajor.isNotEmpty ? ' $myMajor' : ''}',
+      'class' => 'Chưa có bạn khác cùng lớp'
+          '${myClass.isNotEmpty ? ' $myClass' : ''}',
+      _ => 'Chưa có bạn học khác trên hệ thống',
+    };
 
     return DefaultTabController(
       length: 3,
@@ -106,39 +135,47 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
                     controller: _searchCtrl,
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
-                      hintText: 'Tìm tên, lớp hoặc môn học',
+                      hintText: 'Tìm theo tên, lớp hoặc ngành học',
                       prefixIcon: Icon(Icons.search),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      ('school', 'Cùng trường'),
-                      ('major', 'Cùng ngành'),
-                      ('course', 'Cùng môn'),
-                    ].map((e) {
-                      final active = _scopeFilter == e.$1;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(e.$2),
-                          selected: active,
-                          selectedColor: AppColors.primary,
-                          labelStyle: TextStyle(
-                            color: active ? Colors.white : AppColors.textPrimary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ('suggested', 'Có thể biết'),
+                        ('major', 'Cùng ngành'),
+                        ('class', 'Cùng lớp'),
+                      ].map((e) {
+                        final active = _scopeFilter == e.$1;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(e.$2),
+                            selected: active,
+                            selectedColor: AppColors.primary,
+                            labelStyle: TextStyle(
+                              color: active
+                                  ? Colors.white
+                                  : (isDark
+                                      ? AppColors.darkTextPrimary
+                                      : AppColors.textPrimary),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            onSelected: (_) =>
+                                setState(() => _scopeFilter = e.$1),
                           ),
-                          onSelected: (_) => setState(() => _scopeFilter = e.$1),
-                        ),
-                      );
-                    }).toList(),
+                        );
+                      }).toList(),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   if (discovery.isEmpty)
-                    const EmptyStateView(
+                    EmptyStateView(
                       icon: Icons.person_search_outlined,
-                      title: 'Chưa có bạn học khác trên hệ thống',
+                      title: emptyTitle,
                       subtitle:
                           'Mời bạn cùng nhóm tạo tài khoản CapGo hoặc kéo xuống để làm mới danh sách.',
                     )
@@ -177,12 +214,18 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
                                       color: AppColors.textSecondary,
                                     ),
                                   ),
-                                  if (p.commonCourses.isNotEmpty)
-                                    Text(
-                                      p.commonCourses,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.primary,
+                                  if (isSameClass(p) || isSameMajor(p))
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 3),
+                                      child: Text(
+                                        isSameClass(p)
+                                            ? 'Cùng lớp ${p.className}'
+                                            : 'Cùng ngành ${p.major}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primary,
+                                        ),
                                       ),
                                     ),
                                 ],

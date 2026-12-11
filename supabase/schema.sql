@@ -666,7 +666,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = public
 AS $$
 BEGIN
-  INSERT INTO public.profiles (id, full_name, username, email, student_id, class_name, university)
+  INSERT INTO public.profiles (id, full_name, username, email, student_id, class_name, major, university)
   VALUES (
     NEW.id,
     COALESCE(NEW.raw_user_meta_data->>'full_name', 'Sinh viên CapGo'),
@@ -674,6 +674,7 @@ BEGIN
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'student_id', 'SV240001'),
     COALESCE(NEW.raw_user_meta_data->>'class_name', 'CNTT 24A'),
+    COALESCE(NEW.raw_user_meta_data->>'major', 'Công nghệ thông tin'),
     COALESCE(NEW.raw_user_meta_data->>'university', 'Đại học CNTT & TT Việt - Hàn (VKU)')
   )
   ON CONFLICT (id) DO NOTHING;

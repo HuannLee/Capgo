@@ -19,9 +19,23 @@ import '../../features/feed/presentation/screens/create_post_screen.dart';
 import '../../features/feed/presentation/screens/home_feed_screen.dart';
 import '../../features/feed/presentation/screens/notifications_screen.dart';
 import '../../features/feed/presentation/screens/search_screen.dart';
+import '../../features/finance/presentation/screens/finance_budget_report_screen.dart';
+import '../../features/finance/presentation/screens/finance_group_screen.dart';
 import '../../features/finance/presentation/screens/finance_overview_screen.dart';
+import '../../features/finance/presentation/screens/finance_savings_recurring_screen.dart';
+import '../../features/finance/presentation/screens/transaction_form_screen.dart';
+import '../../features/finance/presentation/screens/transaction_history_screen.dart';
+import '../../features/games/presentation/screens/game_rules_screen.dart';
 import '../../features/games/presentation/screens/games_hub_screen.dart';
+import '../../features/games/presentation/screens/games_leaderboard_screen.dart';
+import '../../features/games/presentation/screens/sliding_puzzle_screen.dart';
+import '../../features/games/presentation/screens/xo_game_screen.dart';
+import '../../features/profile/presentation/screens/edit_profile_screen.dart';
 import '../../features/profile/presentation/screens/menu_screen.dart';
+import '../../features/profile/presentation/screens/privacy_security_screen.dart';
+import '../../features/profile/presentation/screens/profile_screen.dart';
+import '../../features/profile/presentation/screens/saved_items_screen.dart';
+import '../../features/profile/presentation/screens/settings_preferences_screen.dart';
 import '../../features/study/presentation/screens/semester_plan_screen.dart';
 import '../../features/study/presentation/screens/study_utilities_hub_screen.dart';
 import '../../features/testing_states/presentation/screens/testing_states_screen.dart';
@@ -225,6 +239,95 @@ final GoRouter appRouter = GoRouter(
       path: '/finance',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (_, _) => const FinanceOverviewScreen(),
+    ),
+    GoRoute(
+      path: '/finance/add',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => TransactionFormScreen(
+        autoOpenOcr: state.uri.queryParameters['ocr'] == '1',
+      ),
+    ),
+    GoRoute(
+      path: '/finance/edit/:txId',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => TransactionFormScreen(
+        transactionId: state.pathParameters['txId'],
+      ),
+    ),
+    GoRoute(
+      path: '/finance/history',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const TransactionHistoryScreen(),
+    ),
+    GoRoute(
+      path: '/finance/budget-report',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => FinanceBudgetReportScreen(
+        initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
+      ),
+    ),
+    GoRoute(
+      path: '/finance/savings',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => FinanceSavingsRecurringScreen(
+        initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
+      ),
+    ),
+    GoRoute(
+      path: '/finance/group',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => FinanceGroupScreen(
+        initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
+      ),
+    ),
+    GoRoute(
+      path: '/games/leaderboard',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const GamesLeaderboardScreen(),
+    ),
+    GoRoute(
+      path: '/games/rules',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const GameRulesScreen(),
+    ),
+    GoRoute(
+      path: '/games/xo',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const XoGameScreen(),
+    ),
+    GoRoute(
+      path: '/games/puzzle',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const SlidingPuzzleScreen(),
+    ),
+    GoRoute(
+      path: '/profile',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const ProfileScreen(),
+    ),
+    GoRoute(
+      path: '/profile/edit',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const EditProfileScreen(),
+    ),
+    GoRoute(
+      path: '/profile/saved',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, _) => const SavedItemsScreen(),
+    ),
+    GoRoute(
+      path: '/profile/privacy-security',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => PrivacySecurityScreen(
+        initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
+      ),
+    ),
+    GoRoute(
+      path: '/profile/settings',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (_, state) => SettingsPreferencesScreen(
+        initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '0') ?? 0,
+      ),
     ),
     GoRoute(
       path: '/testing-states',
