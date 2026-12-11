@@ -9,14 +9,31 @@ import '../../domain/entities/feed_entities.dart';
 import '../controllers/feed_controller.dart';
 
 /// Màn hình 02.06 - Thông báo hoạt động (lọc Tất cả / Chưa đọc / Đã đọc + deep-link).
-class NotificationsScreen extends ConsumerWidget {
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(notificationsControllerProvider.notifier).load();
+      }
+    });
+  }
 
   IconData _iconForType(String type) {
     return switch (type) {
       'deadline' => Icons.assignment_late_outlined,
       'message' => Icons.chat_bubble_outline,
       'like' => Icons.favorite_outline,
+      'comment' => Icons.mode_comment_outlined,
       'friend_request' => Icons.person_add_outlined,
       'document' => Icons.description_outlined,
       'grade' => Icons.school_outlined,
@@ -25,7 +42,7 @@ class NotificationsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final state = ref.watch(notificationsControllerProvider);
     final items = state.filteredItems;
     final now = DateTime.now();
@@ -56,70 +73,77 @@ class NotificationsScreen extends ConsumerWidget {
             ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              ('all', 'Tất cả'),
-              ('unread', 'Chưa đọc'),
-              ('read', 'Đã đọc'),
-            ].map((entry) {
-              final active = state.filter == entry.$1;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(entry.$2),
-                  selected: active,
-                  selectedColor: AppColors.primary,
-                  backgroundColor: AppColors.bgSoft,
-                  labelStyle: TextStyle(
-                    color: active ? Colors.white : AppColors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () =>
+            ref.read(notificationsControllerProvider.notifier).load(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(
+              children: [
+                ('all', 'Tất cả'),
+                ('unread', 'Chưa đọc'),
+                ('read', 'Đã đọc'),
+              ].map((entry) {
+                final active = state.filter == entry.$1;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(entry.$2),
+                    selected: active,
+                    selectedColor: AppColors.primary,
+                    backgroundColor: AppColors.bgSoft,
+                    labelStyle: TextStyle(
+                      color: active ? Colors.white : AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                    onSelected: (_) => ref
+                        .read(notificationsControllerProvider.notifier)
+                        .setFilter(entry.$1),
                   ),
-                  onSelected: (_) => ref
-                      .read(notificationsControllerProvider.notifier)
-                      .setFilter(entry.$1),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 16),
-          if (state.isLoading)
-            const Center(child: CircularProgressIndicator())
-          else if (items.isEmpty)
-            const EmptyStateView(
-              icon: Icons.notifications_off_outlined,
-              title: 'Không có thông báo',
-              subtitle: 'Mọi cập nhật lớp học, tin nhắn và điểm số sẽ hiện tại đây.',
-            )
-          else ...[
-            if (todayItems.isNotEmpty) ...[
-              const Text('Hôm nay',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-              const SizedBox(height: 8),
-              for (final n in todayItems)
-                _NotificationTile(
-                  item: n,
-                  icon: _iconForType(n.type),
-                  onTap: () => _handleTap(context, ref, n),
-                ),
-              const SizedBox(height: 12),
-            ],
-            if (earlierItems.isNotEmpty) ...[
-              const Text('Hôm qua',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-              const SizedBox(height: 8),
-              for (final n in earlierItems)
-                _NotificationTile(
-                  item: n,
-                  icon: _iconForType(n.type),
-                  onTap: () => _handleTap(context, ref, n),
-                ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            if (state.isLoading && items.isEmpty)
+              const Center(child: CircularProgressIndicator())
+            else if (items.isEmpty)
+              const EmptyStateView(
+                icon: Icons.notifications_off_outlined,
+                title: 'Không có thông báo',
+                subtitle:
+                    'Mọi cập nhật tương tác, kết bạn, tin nhắn và điểm số sẽ hiện tại đây.',
+              )
+            else ...[
+              if (todayItems.isNotEmpty) ...[
+                const Text('Hôm nay',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                const SizedBox(height: 8),
+                for (final n in todayItems)
+                  _NotificationTile(
+                    item: n,
+                    icon: _iconForType(n.type),
+                    onTap: () => _handleTap(context, ref, n),
+                  ),
+                const SizedBox(height: 12),
+              ],
+              if (earlierItems.isNotEmpty) ...[
+                const Text('Trước đó',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                const SizedBox(height: 8),
+                for (final n in earlierItems)
+                  _NotificationTile(
+                    item: n,
+                    icon: _iconForType(n.type),
+                    onTap: () => _handleTap(context, ref, n),
+                  ),
+              ],
             ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -133,7 +157,10 @@ class NotificationsScreen extends ConsumerWidget {
     if (!context.mounted) return;
     final route = n.targetRoute;
     if (route == null || route.isEmpty) return;
-    if (route.startsWith('/feed/')) {
+    if (route.startsWith('/feed/') ||
+        route.startsWith('/chat/') ||
+        route.startsWith('/profile/') ||
+        route.startsWith('/community')) {
       context.push(route);
     } else {
       context.go(route);

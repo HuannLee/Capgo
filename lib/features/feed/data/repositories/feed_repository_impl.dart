@@ -6,6 +6,7 @@ import '../../../../core/constants/env_config.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/network/network_info.dart';
+import '../../../../core/services/media_storage_service.dart';
 import '../../../../core/sync/sync_engine.dart';
 import '../../../auth/data/datasources/auth_local_datasource.dart';
 import '../../domain/entities/feed_entities.dart';
@@ -22,6 +23,7 @@ class FeedRepositoryImpl implements FeedRepository {
   final FeedRemoteDataSource _remote;
   final NetworkInfo _networkInfo;
   final SyncEngine _syncEngine;
+  final MediaStorageService? _mediaStorage;
   final Uuid _uuid = const Uuid();
 
   FeedRepositoryImpl({
@@ -29,10 +31,12 @@ class FeedRepositoryImpl implements FeedRepository {
     required FeedRemoteDataSource remote,
     required NetworkInfo networkInfo,
     required SyncEngine syncEngine,
+    MediaStorageService? mediaStorage,
   })  : _local = local,
         _remote = remote,
         _networkInfo = networkInfo,
-        _syncEngine = syncEngine;
+        _syncEngine = syncEngine,
+        _mediaStorage = mediaStorage;
 
   String get _currentUserId {
     if (EnvConfig.isSupabaseConfigured) {
@@ -94,9 +98,29 @@ class FeedRepositoryImpl implements FeedRepository {
     required String visibility,
   }) async {
     try {
+      final resolvedAuthorId = authorId.isEmpty ? _currentUserId : authorId;
+      final uploadedImages = <String>[];
+      for (final path in imagePaths) {
+        if (_mediaStorage != null) {
+          final uploaded = await _mediaStorage.uploadImage(
+            localPath: path,
+            bucket: 'post-images',
+            userId: resolvedAuthorId,
+            filePrefix: 'post',
+            fallbackBase64DataUri: true,
+            maxFallbackBytes: 250000,
+          );
+          if (uploaded != null && uploaded.isNotEmpty) {
+            uploadedImages.add(uploaded);
+          }
+        } else {
+          uploadedImages.add(path);
+        }
+      }
+
       final post = FeedPostModel(
         id: _uuid.v4(),
-        authorId: authorId.isEmpty ? _currentUserId : authorId,
+        authorId: resolvedAuthorId,
         authorName: authorName.isEmpty ? 'Nguyễn An' : authorName,
         authorSubtitle: switch (visibility) {
           'group' => topic,
@@ -107,7 +131,7 @@ class FeedRepositoryImpl implements FeedRepository {
         content: content,
         topic: topic,
         hashtags: hashtags,
-        imageUrls: imagePaths,
+        imageUrls: uploadedImages,
         visibility: visibility,
         likesCount: 0,
         commentsCount: 0,
@@ -354,18 +378,19 @@ class FeedRepositoryImpl implements FeedRepository {
   @override
   Future<Either<Failure, List<AppNotification>>> getNotifications() async {
     try {
+      final uid = _currentUserId;
       if (await _isDemoUser()) {
-        await _local.seedInitialFeedIfEmpty(_currentUserId);
+        await _local.seedInitialFeedIfEmpty(uid);
       }
       if (await _networkInfo.isConnected) {
         try {
           final remoteList = await _remote.fetchNotifications();
           if (remoteList.isNotEmpty) {
-            await _local.upsertNotifications(remoteList, _currentUserId);
+            await _local.upsertNotifications(remoteList, uid);
           }
         } catch (_) {}
       }
-      final items = await _local.getNotifications();
+      final items = await _local.getNotifications(userId: uid);
       return Right(items);
     } catch (e) {
       return Left(CacheFailure('Không thể tải thông báo: $e'));
@@ -376,6 +401,11 @@ class FeedRepositoryImpl implements FeedRepository {
   Future<Either<Failure, Unit>> markNotificationRead(String id) async {
     try {
       await _local.markNotificationRead(id);
+      if (await _networkInfo.isConnected) {
+        try {
+          await _remote.markNotificationReadRemote(id);
+        } catch (_) {}
+      }
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Không thể cập nhật thông báo: $e'));
@@ -385,7 +415,7 @@ class FeedRepositoryImpl implements FeedRepository {
   @override
   Future<Either<Failure, Unit>> markAllNotificationsRead() async {
     try {
-      await _local.markAllNotificationsRead();
+      await _local.markAllNotificationsRead(userId: _currentUserId);
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Không thể cập nhật thông báo: $e'));

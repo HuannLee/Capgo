@@ -22,6 +22,7 @@ abstract class FeedRemoteDataSource {
   Future<void> addComment(PostCommentModel comment);
   Future<void> updateCommentLikes(String commentId, int likesCount);
   Future<List<AppNotificationModel>> fetchNotifications();
+  Future<void> markNotificationReadRemote(String id);
 }
 
 class FeedRemoteDataSourceImpl implements FeedRemoteDataSource {
@@ -230,21 +231,231 @@ class FeedRemoteDataSourceImpl implements FeedRemoteDataSource {
         .update({'likes_count': likesCount}).eq('id', commentId);
   }
 
+  Future<Map<String, String>> _fetchActorNames(Iterable<String> userIds) async {
+    final ids = userIds.where(_isUuid).toSet().toList();
+    if (ids.isEmpty) return const {};
+    try {
+      final rows = await _client
+          .from('profiles')
+          .select('id, full_name')
+          .inFilter('id', ids);
+      final map = <String, String>{};
+      for (final r in (rows as List)) {
+        final m = r as Map<String, dynamic>;
+        final id = m['id'] as String?;
+        final name = m['full_name'] as String?;
+        if (id != null && name != null && name.isNotEmpty) {
+          map[id] = name;
+        }
+      }
+      return map;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  String _snippet(String text, {int maxLen = 72}) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return 'Bài viết trên Bảng tin CapGo';
+    if (trimmed.length <= maxLen) return trimmed;
+    return '${trimmed.substring(0, maxLen)}...';
+  }
+
   @override
   Future<List<AppNotificationModel>> fetchNotifications() async {
     if (!_canCallRemote) return const [];
     final uid = _client.auth.currentUser!.id;
-    final rows = await _client
+    final byId = <String, AppNotificationModel>{};
+
+    // 1. Thông báo lưu trực tiếp trong bảng notifications
+    try {
+      final rows = await _client
+          .from('notifications')
+          .select()
+          .eq('user_id', uid)
+          .order('created_at', ascending: false)
+          .limit(30);
+      for (final raw in (rows as List)) {
+        final n =
+            AppNotificationModel.fromSupabaseJson(raw as Map<String, dynamic>);
+        byId[n.id] = n;
+      }
+    } catch (_) {}
+
+    // 2. Tương tác (Thả tim & Bình luận) trên các bài viết của chính mình
+    final myPosts = <String, String>{};
+    try {
+      final pRows = await _client
+          .from('posts')
+          .select('id, content')
+          .eq('author_id', uid)
+          .limit(50);
+      for (final raw in (pRows as List)) {
+        final m = raw as Map<String, dynamic>;
+        final id = m['id'] as String?;
+        if (id != null) {
+          myPosts[id] = (m['content'] as String?) ?? '';
+        }
+      }
+    } catch (_) {}
+
+    final myPostIds = myPosts.keys.toList();
+    if (myPostIds.isNotEmpty) {
+      try {
+        final likeRows = (await _client
+                .from('post_likes')
+                .select('id, post_id, user_id, created_at')
+                .inFilter('post_id', myPostIds)
+                .neq('user_id', uid)
+                .order('created_at', ascending: false)
+                .limit(30) as List)
+            .cast<Map<String, dynamic>>();
+        final actors = await _fetchActorNames(
+          likeRows.map((r) => (r['user_id'] as String?) ?? ''),
+        );
+        for (final row in likeRows) {
+          final likeId = row['id'] as String? ?? '';
+          final postId = row['post_id'] as String? ?? '';
+          final actorId = row['user_id'] as String? ?? '';
+          final actorName = actors[actorId] ?? 'Sinh viên VKU';
+          final id = 'notif-like-$likeId';
+          byId[id] = AppNotificationModel(
+            id: id,
+            type: 'like',
+            title: '$actorName đã thích bài viết của bạn',
+            body: _snippet(myPosts[postId] ?? ''),
+            targetRoute: '/feed/comments/$postId',
+            targetId: postId,
+            isRead: false,
+            createdAt: DateTime.tryParse((row['created_at'] as String?) ?? '')
+                    ?.toLocal() ??
+                DateTime.now(),
+          );
+        }
+      } catch (_) {}
+
+      try {
+        final commentRows = (await _client
+                .from('post_comments')
+                .select('id, post_id, author_id, content, created_at')
+                .inFilter('post_id', myPostIds)
+                .neq('author_id', uid)
+                .order('created_at', ascending: false)
+                .limit(30) as List)
+            .cast<Map<String, dynamic>>();
+        final actors = await _fetchActorNames(
+          commentRows.map((r) => (r['author_id'] as String?) ?? ''),
+        );
+        for (final row in commentRows) {
+          final commentId = row['id'] as String? ?? '';
+          final postId = row['post_id'] as String? ?? '';
+          final actorId = row['author_id'] as String? ?? '';
+          final actorName = actors[actorId] ?? 'Sinh viên VKU';
+          final id = 'notif-comment-$commentId';
+          byId[id] = AppNotificationModel(
+            id: id,
+            type: 'comment',
+            title: '$actorName đã bình luận bài viết của bạn',
+            body: _snippet((row['content'] as String?) ?? ''),
+            targetRoute: '/feed/comments/$postId',
+            targetId: postId,
+            isRead: false,
+            createdAt: DateTime.tryParse((row['created_at'] as String?) ?? '')
+                    ?.toLocal() ??
+                DateTime.now(),
+          );
+        }
+      } catch (_) {}
+    }
+
+    // 3. Lời mời kết bạn đang chờ phản hồi
+    try {
+      final reqRows = (await _client
+              .from('friendships')
+              .select('id, requester_id, created_at')
+              .eq('addressee_id', uid)
+              .eq('status', 'pending')
+              .order('created_at', ascending: false)
+              .limit(20) as List)
+          .cast<Map<String, dynamic>>();
+      final actors = await _fetchActorNames(
+        reqRows.map((r) => (r['requester_id'] as String?) ?? ''),
+      );
+      for (final row in reqRows) {
+        final reqId = row['id'] as String? ?? '';
+        final actorId = row['requester_id'] as String? ?? '';
+        final actorName = actors[actorId] ?? 'Bạn học VKU';
+        final id = 'notif-friend-$reqId';
+        byId[id] = AppNotificationModel(
+          id: id,
+          type: 'friend_request',
+          title: '$actorName đã gửi lời mời kết bạn',
+          body: 'Bấm để xem và chấp nhận lời mời kết bạn.',
+          targetRoute: '/chat/friends',
+          targetId: actorId,
+          isRead: false,
+          createdAt: DateTime.tryParse((row['created_at'] as String?) ?? '')
+                  ?.toLocal() ??
+              DateTime.now(),
+        );
+      }
+    } catch (_) {}
+
+    // 4. Tin nhắn mới từ người khác
+    try {
+      final memberRows = await _client
+          .from('conversation_members')
+          .select('conversation_id')
+          .eq('user_id', uid);
+      final convIds = (memberRows as List)
+          .map((r) => (r as Map<String, dynamic>)['conversation_id'] as String?)
+          .whereType<String>()
+          .where(_isUuid)
+          .toList();
+      if (convIds.isNotEmpty) {
+        final msgRows = (await _client
+                .from('messages')
+                .select('id, conversation_id, sender_id, content, created_at')
+                .inFilter('conversation_id', convIds)
+                .neq('sender_id', uid)
+                .order('created_at', ascending: false)
+                .limit(15) as List)
+            .cast<Map<String, dynamic>>();
+        final actors = await _fetchActorNames(
+          msgRows.map((r) => (r['sender_id'] as String?) ?? ''),
+        );
+        for (final row in msgRows) {
+          final msgId = row['id'] as String? ?? '';
+          final convId = row['conversation_id'] as String? ?? '';
+          final senderId = row['sender_id'] as String? ?? '';
+          final senderName = actors[senderId] ?? 'Bạn học VKU';
+          final id = 'notif-msg-$msgId';
+          byId[id] = AppNotificationModel(
+            id: id,
+            type: 'message',
+            title: 'Tin nhắn mới từ $senderName',
+            body: _snippet((row['content'] as String?) ?? 'Đã gửi một tệp đính kèm'),
+            targetRoute: '/chat/room/$convId',
+            targetId: convId,
+            isRead: false,
+            createdAt: DateTime.tryParse((row['created_at'] as String?) ?? '')
+                    ?.toLocal() ??
+                DateTime.now(),
+          );
+        }
+      }
+    } catch (_) {}
+
+    final sorted = byId.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return sorted;
+  }
+
+  @override
+  Future<void> markNotificationReadRemote(String id) async {
+    if (!_canCallRemote || !_isUuid(id)) return;
+    await _client
         .from('notifications')
-        .select()
-        .eq('user_id', uid)
-        .order('created_at', ascending: false)
-        .limit(30);
-    return (rows as List)
-        .map(
-          (e) =>
-              AppNotificationModel.fromSupabaseJson(e as Map<String, dynamic>),
-        )
-        .toList();
+        .update({'is_read': true}).eq('id', id);
   }
 }

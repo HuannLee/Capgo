@@ -47,11 +47,40 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
   Future<void> cacheUser(UserProfileModel user, {String? password}) async {
     try {
       final db = await _db.database;
-      await db.insert(
+      final existing = await db.query(
         'profiles_local',
-        user.toJson(passwordHash: password),
-        conflictAlgorithm: ConflictAlgorithm.replace,
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [user.id],
+        limit: 1,
       );
+      if (existing.isEmpty) {
+        await db.insert(
+          'profiles_local',
+          user.toJson(passwordHash: password),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      } else {
+        await db.update(
+          'profiles_local',
+          {
+            'full_name': user.fullName,
+            'username': user.username,
+            'email': user.email,
+            'student_id': user.studentId,
+            'class_name': user.className,
+            'major': user.major,
+            'university': user.university,
+            'bio': user.bio,
+            'password_hash': ?password,
+            if (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
+              'avatar_url': user.avatarUrl,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: [user.id],
+        );
+      }
       await _secureStorage.write(key: _activeUserIdKey, value: user.id);
     } catch (e) {
       throw CacheException('Không thể lưu phiên đăng nhập: $e');

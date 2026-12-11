@@ -266,7 +266,7 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Đổi mật khẩu (08.08)',
+                      'Đổi mật khẩu',
                       style:
                           TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                     ),
@@ -344,7 +344,7 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Vùng nguy hiểm — Xóa tài khoản (08.07)',
+                      'Vùng nguy hiểm — Xóa tài khoản',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,

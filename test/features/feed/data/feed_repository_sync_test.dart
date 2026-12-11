@@ -196,4 +196,40 @@ void main() {
     verify(() => mockRemote.fetchComments(postId)).called(1);
     verify(() => mockLocal.upsertComments(postId, any())).called(1);
   });
+
+  test('getNotifications & markNotificationRead sync with FeedRemoteDataSource',
+      () async {
+    final sampleNotif = AppNotificationModel(
+      id: 'notif-like-1',
+      type: 'like',
+      title: 'Quang Duy đã thích bài viết của bạn',
+      body: 'Bài chia sẻ công khai',
+      targetRoute: '/feed/comments/$postId',
+      targetId: postId,
+      isRead: false,
+      createdAt: DateTime(2026, 12, 11, 10),
+    );
+
+    when(() => mockRemote.fetchNotifications())
+        .thenAnswer((_) async => [sampleNotif]);
+    when(() => mockLocal.upsertNotifications(any(), any()))
+        .thenAnswer((_) async {});
+    when(() => mockLocal.getNotifications(userId: any(named: 'userId')))
+        .thenAnswer((_) async => [sampleNotif]);
+    when(() => mockLocal.markNotificationRead(sampleNotif.id))
+        .thenAnswer((_) async {});
+    when(() => mockRemote.markNotificationReadRemote(sampleNotif.id))
+        .thenAnswer((_) async {});
+
+    final res = await repository.getNotifications();
+    expect(res.isRight(), isTrue);
+    expect(res.getOrElse((_) => const []).length, 1);
+    verify(() => mockRemote.fetchNotifications()).called(1);
+    verify(() => mockLocal.upsertNotifications([sampleNotif], any())).called(1);
+
+    final markRes = await repository.markNotificationRead(sampleNotif.id);
+    expect(markRes.isRight(), isTrue);
+    verify(() => mockLocal.markNotificationRead(sampleNotif.id)).called(1);
+    verify(() => mockRemote.markNotificationReadRemote(sampleNotif.id)).called(1);
+  });
 }

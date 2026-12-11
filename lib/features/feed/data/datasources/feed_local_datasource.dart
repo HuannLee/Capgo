@@ -21,11 +21,11 @@ abstract class FeedLocalDataSource {
   Future<PostCommentModel?> getCommentById(String commentId);
   Future<void> updateComment(PostCommentModel comment);
 
-  Future<List<AppNotificationModel>> getNotifications();
+  Future<List<AppNotificationModel>> getNotifications({String? userId});
   Future<void> upsertNotifications(
       List<AppNotificationModel> items, String userId);
   Future<void> markNotificationRead(String id);
-  Future<void> markAllNotificationsRead();
+  Future<void> markAllNotificationsRead({String? userId});
 
   Future<List<String>> getSearchHistory();
   Future<void> addSearchQuery(String query, String userId);
@@ -404,10 +404,12 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
   }
 
   @override
-  Future<List<AppNotificationModel>> getNotifications() async {
+  Future<List<AppNotificationModel>> getNotifications({String? userId}) async {
     final db = await _db.database;
     final rows = await db.query(
       'notifications_local',
+      where: (userId != null && userId.isNotEmpty) ? 'user_id = ?' : null,
+      whereArgs: (userId != null && userId.isNotEmpty) ? [userId] : null,
       orderBy: 'created_at DESC',
     );
     return rows.map(AppNotificationModel.fromLocalMap).toList();
@@ -419,11 +421,23 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
     String userId,
   ) async {
     final db = await _db.database;
+    final readRows = await db.query(
+      'notifications_local',
+      columns: ['id'],
+      where: 'user_id = ? AND is_read = 1',
+      whereArgs: [userId],
+    );
+    final readIds = readRows.map((r) => r['id'] as String).toSet();
+
     final batch = db.batch();
     for (final n in items) {
+      final map = n.toLocalMap(userId);
+      if (readIds.contains(n.id)) {
+        map['is_read'] = 1;
+      }
       batch.insert(
         'notifications_local',
-        n.toLocalMap(userId),
+        map,
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
@@ -445,7 +459,7 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
   }
 
   @override
-  Future<void> markAllNotificationsRead() async {
+  Future<void> markAllNotificationsRead({String? userId}) async {
     final db = await _db.database;
     await db.update(
       'notifications_local',
@@ -453,6 +467,8 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
         'is_read': 1,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       },
+      where: (userId != null && userId.isNotEmpty) ? 'user_id = ?' : null,
+      whereArgs: (userId != null && userId.isNotEmpty) ? [userId] : null,
     );
   }
 

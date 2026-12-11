@@ -4,21 +4,52 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/env_config.dart';
 import '../../../../core/errors/failures.dart';
+import '../../../../core/network/network_info.dart';
+import '../../../../core/services/media_storage_service.dart';
 import '../../../../core/sync/sync_engine.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../datasources/profile_local_datasource.dart';
+import '../datasources/profile_remote_datasource.dart';
 
 class ProfileRepositoryImpl implements ProfileRepository {
   final ProfileLocalDataSource _local;
+  final ProfileRemoteDataSource? _remote;
+  final NetworkInfo? _networkInfo;
+  final MediaStorageService? _mediaStorage;
   final SyncEngine _syncEngine;
   final Uuid _uuid = const Uuid();
 
   ProfileRepositoryImpl({
     required ProfileLocalDataSource local,
+    ProfileRemoteDataSource? remote,
+    NetworkInfo? networkInfo,
+    MediaStorageService? mediaStorage,
     required SyncEngine syncEngine,
   })  : _local = local,
+        _remote = remote,
+        _networkInfo = networkInfo,
+        _mediaStorage = mediaStorage,
         _syncEngine = syncEngine;
+
+  Future<bool> get _isOnline async =>
+      _networkInfo != null && await _networkInfo.isConnected;
+
+  Future<void> _saveAndSyncProfile(ExtendedUserProfile updated) async {
+    await _local.updateProfileRow(updated);
+    var syncedDirectly = false;
+    if (_remote != null && await _isOnline) {
+      try {
+        await _remote.upsertProfile(updated);
+        syncedDirectly = true;
+      } catch (_) {
+        // Fallback sang hàng đợi Offline LWW
+      }
+    }
+    if (!syncedDirectly) {
+      await _enqueueProfileSync(updated);
+    }
+  }
 
   @override
   Future<Either<Failure, ProfileBundle>> loadBundle({
@@ -33,6 +64,33 @@ class ProfileRepositoryImpl implements ProfileRepository {
     String? fallbackBio,
   }) async {
     try {
+      await _local.getOrCreateProfile(
+        userId: userId,
+        userEmail: userEmail,
+        fallbackFullName: fallbackFullName,
+        fallbackUsername: fallbackUsername,
+        fallbackStudentId: fallbackStudentId,
+        fallbackClassName: fallbackClassName,
+        fallbackMajor: fallbackMajor,
+        fallbackUniversity: fallbackUniversity,
+        fallbackBio: fallbackBio,
+      );
+
+      if (_remote != null && await _isOnline) {
+        try {
+          final remoteProfile = await _remote.fetchProfile(userId);
+          if (remoteProfile != null) {
+            await _local.updateProfileRow(remoteProfile);
+          }
+          final remoteSaved = await _remote.fetchSavedItems(userId);
+          for (final item in remoteSaved) {
+            await _local.addSavedItem(item);
+          }
+        } catch (_) {
+          // Giữ cache local nếu remote tạm lỗi hoặc chưa có bảng
+        }
+      }
+
       final bundle = await _local.loadBundle(
         userId: userId,
         userEmail: userEmail,
@@ -66,8 +124,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
         username: username,
         bio: bio,
       );
-      await _local.updateProfileRow(updated);
-      await _enqueueProfileSync(updated);
+      await _saveAndSyncProfile(updated);
       return right(updated);
     } on Exception {
       return left(const CacheFailure('Không thể cập nhật hồ sơ cá nhân.'));
@@ -92,8 +149,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
         cohort: cohort,
         studentId: studentId,
       );
-      await _local.updateProfileRow(updated);
-      await _enqueueProfileSync(updated);
+      await _saveAndSyncProfile(updated);
       return right(updated);
     } on Exception {
       return left(const CacheFailure('Không thể cập nhật thông tin sinh viên.'));
@@ -107,11 +163,23 @@ class ProfileRepositoryImpl implements ProfileRepository {
   }) async {
     try {
       final current = await _local.getOrCreateProfile(userId: userId);
-      final updated = avatarUrl == null
+      String? resolvedUrl = avatarUrl;
+      if (avatarUrl != null &&
+          avatarUrl.isNotEmpty &&
+          _mediaStorage != null) {
+        resolvedUrl = await _mediaStorage.uploadImage(
+          localPath: avatarUrl,
+          bucket: 'avatars',
+          userId: userId,
+          filePrefix: 'avatar',
+          fallbackBase64DataUri: true,
+          maxFallbackBytes: 180000,
+        );
+      }
+      final updated = resolvedUrl == null
           ? current.copyWith(clearAvatar: true)
-          : current.copyWith(avatarUrl: avatarUrl);
-      await _local.updateProfileRow(updated);
-      await _enqueueProfileSync(updated);
+          : current.copyWith(avatarUrl: resolvedUrl);
+      await _saveAndSyncProfile(updated);
       return right(updated);
     } on Exception {
       return left(const CacheFailure('Không thể cập nhật ảnh đại diện.'));
@@ -126,8 +194,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
     try {
       final current = await _local.getOrCreateProfile(userId: userId);
       final updated = current.copyWith(privacySettings: settings);
-      await _local.updateProfileRow(updated);
-      await _enqueueProfileSync(updated);
+      await _saveAndSyncProfile(updated);
       return right(updated);
     } on Exception {
       return left(const CacheFailure('Không thể cập nhật quyền riêng tư.'));
@@ -142,8 +209,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
     try {
       final current = await _local.getOrCreateProfile(userId: userId);
       final updated = current.copyWith(notificationSettings: settings);
-      await _local.updateProfileRow(updated);
-      await _enqueueProfileSync(updated);
+      await _saveAndSyncProfile(updated);
       return right(updated);
     } on Exception {
       return left(const CacheFailure('Không thể cập nhật cài đặt thông báo.'));
@@ -166,8 +232,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
         reduceMotion: reduceMotion,
         language: language,
       );
-      await _local.updateProfileRow(updated);
-      await _enqueueProfileSync(updated);
+      await _saveAndSyncProfile(updated);
       return right(updated);
     } on Exception {
       return left(
@@ -222,22 +287,31 @@ class ProfileRepositoryImpl implements ProfileRepository {
         createdAt: DateTime.now(),
       );
       final saved = await _local.addSavedItem(item);
-      await _syncEngine.enqueue(
-        tableName: 'saved_items',
-        recordId: saved.id,
-        operation: SyncOperation.upsert,
-        payload: {
-          'id': saved.id,
-          'user_id': saved.userId,
-          'item_type': saved.itemType,
-          'reference_id': saved.referenceId,
-          'title': saved.title,
-          'subtitle': saved.subtitle.isEmpty ? null : saved.subtitle,
-          'url': saved.url,
-          'created_at': saved.createdAt.toUtc().toIso8601String(),
-          'updated_at': saved.createdAt.toUtc().toIso8601String(),
-        },
-      );
+      var syncedDirectly = false;
+      if (_remote != null && await _isOnline) {
+        try {
+          await _remote.upsertSavedItem(saved);
+          syncedDirectly = true;
+        } catch (_) {}
+      }
+      if (!syncedDirectly) {
+        await _syncEngine.enqueue(
+          tableName: 'saved_items',
+          recordId: saved.id,
+          operation: SyncOperation.upsert,
+          payload: {
+            'id': saved.id,
+            'user_id': saved.userId,
+            'item_type': saved.itemType,
+            'reference_id': saved.referenceId,
+            'title': saved.title,
+            'subtitle': saved.subtitle.isEmpty ? null : saved.subtitle,
+            'url': saved.url,
+            'created_at': saved.createdAt.toUtc().toIso8601String(),
+            'updated_at': saved.createdAt.toUtc().toIso8601String(),
+          },
+        );
+      }
       return right(saved);
     } on Exception {
       return left(const CacheFailure('Không thể lưu vào kho nội dung.'));
@@ -251,7 +325,14 @@ class ProfileRepositoryImpl implements ProfileRepository {
   }) async {
     try {
       await _local.removeSavedItem(userId: userId, itemId: itemId);
-      if (!itemId.startsWith('saved-post-')) {
+      var syncedDirectly = false;
+      if (_remote != null && await _isOnline) {
+        try {
+          await _remote.deleteSavedItem(userId, itemId);
+          syncedDirectly = true;
+        } catch (_) {}
+      }
+      if (!syncedDirectly && !itemId.startsWith('saved-post-')) {
         await _syncEngine.enqueue(
           tableName: 'saved_items',
           recordId: itemId,
@@ -306,12 +387,21 @@ class ProfileRepositoryImpl implements ProfileRepository {
   }) async {
     try {
       await _local.unblockUser(userId: userId, blockId: blockId);
-      await _syncEngine.enqueue(
-        tableName: 'blocked_users',
-        recordId: blockId,
-        operation: SyncOperation.delete,
-        payload: {'id': blockId, 'user_id': userId},
-      );
+      var syncedDirectly = false;
+      if (_remote != null && await _isOnline) {
+        try {
+          await _remote.deleteBlockedUser(userId, blockId);
+          syncedDirectly = true;
+        } catch (_) {}
+      }
+      if (!syncedDirectly) {
+        await _syncEngine.enqueue(
+          tableName: 'blocked_users',
+          recordId: blockId,
+          operation: SyncOperation.delete,
+          payload: {'id': blockId, 'user_id': userId},
+        );
+      }
       return right(unit);
     } on Exception {
       return left(const CacheFailure('Không thể bỏ chặn người dùng.'));

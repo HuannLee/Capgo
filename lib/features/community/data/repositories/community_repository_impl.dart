@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/errors/exceptions.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/network/network_info.dart';
+import '../../../../core/services/media_storage_service.dart';
 import '../../../../core/sync/sync_engine.dart';
 import '../../domain/entities/community_entities.dart';
 import '../../domain/repositories/community_repository.dart';
@@ -15,6 +16,7 @@ class CommunityRepositoryImpl implements CommunityRepository {
   final SyncEngine _syncEngine;
   final CommunityRemoteDataSource? _remote;
   final NetworkInfo? _networkInfo;
+  final MediaStorageService? _mediaStorage;
   final Uuid _uuid = const Uuid();
 
   static final RegExp _uuidRegex = RegExp(
@@ -26,10 +28,12 @@ class CommunityRepositoryImpl implements CommunityRepository {
     required SyncEngine syncEngine,
     CommunityRemoteDataSource? remote,
     NetworkInfo? networkInfo,
+    MediaStorageService? mediaStorage,
   })  : _local = local,
         _syncEngine = syncEngine,
         _remote = remote,
-        _networkInfo = networkInfo;
+        _networkInfo = networkInfo,
+        _mediaStorage = mediaStorage;
 
   Future<void> _enqueueIfUuidValid({
     required String tableName,
@@ -438,6 +442,19 @@ class CommunityRepositoryImpl implements CommunityRepository {
     String? imageUrl,
   }) async {
     try {
+      String? resolvedImage = imageUrl;
+      if (imageUrl != null &&
+          imageUrl.trim().isNotEmpty &&
+          _mediaStorage != null) {
+        resolvedImage = await _mediaStorage.uploadImage(
+          localPath: imageUrl,
+          bucket: 'lost-found',
+          userId: userId,
+          filePrefix: 'lf',
+          fallbackBase64DataUri: true,
+          maxFallbackBytes: 250000,
+        );
+      }
       final item = LostFoundItemEntity(
         id: _uuid.v4(),
         userId: userId,
@@ -447,7 +464,7 @@ class CommunityRepositoryImpl implements CommunityRepository {
         location: location,
         occurredAt: DateTime.now(),
         description: description,
-        imageUrl: imageUrl,
+        imageUrl: resolvedImage,
         isResolved: false,
       );
       await _local.insertLostFound(item);

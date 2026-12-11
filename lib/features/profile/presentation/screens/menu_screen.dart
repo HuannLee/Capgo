@@ -8,7 +8,9 @@ import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/sync/sync_engine.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../controllers/profile_controller.dart';
 
 /// Màn hình 08.15 - Menu điều hướng cá nhân (hỗ trợ VI/EN, Dark Mode, Hồ sơ 08.01, Xóa tài khoản 08.07 & Đăng xuất 09.06).
 class MenuScreen extends ConsumerWidget {
@@ -93,6 +95,8 @@ class MenuScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).user;
+    final profileAvatar =
+        ref.watch(profileControllerProvider).bundle?.profile.avatarUrl;
     final prefs = ref.watch(themeControllerProvider);
     final isDark = prefs.themeMode == ThemeMode.dark;
     final l10n = AppStrings.fromLocale(prefs.locale);
@@ -106,19 +110,10 @@ class MenuScreen extends ConsumerWidget {
             onTap: () => context.push('/profile'),
             child: Row(
               children: [
-                CircleAvatar(
+                UserAvatar(
+                  avatarUrl: profileAvatar ?? user?.avatarUrl,
+                  fallbackName: user?.fullName ?? 'Nguyễn An',
                   radius: 26,
-                  backgroundColor: AppColors.bgWarm,
-                  child: Text(
-                    (user?.fullName.isNotEmpty ?? false)
-                        ? user!.fullName[0].toUpperCase()
-                        : 'A',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

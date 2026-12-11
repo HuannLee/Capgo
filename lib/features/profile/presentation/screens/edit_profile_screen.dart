@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/vku_constants.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../controllers/profile_controller.dart';
 
@@ -32,6 +30,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   String _selectedMajor = VkuConstants.majors.first;
   bool _hydrated = false;
   bool _saving = false;
+  bool _uploadingAvatar = false;
 
   @override
   void initState() {
@@ -72,19 +71,22 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     try {
       final file = await _picker.pickImage(
         source: source,
-        imageQuality: 85,
-        maxWidth: 800,
+        imageQuality: 72,
+        maxWidth: 320,
       );
       if (file == null) return;
+      if (mounted) setState(() => _uploadingAvatar = true);
       final err = await ref
           .read(profileControllerProvider.notifier)
           .updateAvatar(file.path);
       if (!mounted) return;
+      setState(() => _uploadingAvatar = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(err ?? 'Đã cập nhật ảnh đại diện!')),
       );
     } catch (e) {
       if (!mounted) return;
+      setState(() => _uploadingAvatar = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Không thể chọn ảnh: $e')),
       );
@@ -134,11 +136,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final avatarUrl = ref.watch(profileControllerProvider).bundle?.profile.avatarUrl;
-    final initial = _nameCtrl.text.trim().isNotEmpty
-        ? _nameCtrl.text.trim()[0].toUpperCase()
-        : 'C';
+    final avatarUrl =
+        ref.watch(profileControllerProvider).bundle?.profile.avatarUrl ??
+            ref.watch(authControllerProvider).user?.avatarUrl;
+    final displayName = _nameCtrl.text.trim().isNotEmpty
+        ? _nameCtrl.text.trim()
+        : (ref.watch(authControllerProvider).user?.fullName ?? 'C');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Chỉnh sửa hồ sơ')),
@@ -148,46 +151,44 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           PaperCard(
             child: Column(
               children: [
-                if (avatarUrl != null && avatarUrl.isNotEmpty && !kIsWeb)
-                  CircleAvatar(
-                    radius: 38,
-                    backgroundImage: avatarUrl.startsWith('http')
-                        ? NetworkImage(avatarUrl) as ImageProvider
-                        : FileImage(File(avatarUrl)),
-                  )
-                else
-                  CircleAvatar(
-                    radius: 38,
-                    backgroundColor:
-                        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm,
-                    child: Text(
-                      initial,
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? AppColors.darkPrimary : AppColors.primary,
-                      ),
-                    ),
+                UserAvatar(
+                  avatarUrl: avatarUrl,
+                  fallbackName: displayName,
+                  radius: 38,
+                ),
+                if (_uploadingAvatar) ...[
+                  const SizedBox(height: 8),
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
+                ],
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   children: [
                     OutlinedButton.icon(
-                      onPressed: () => _pickAvatar(ImageSource.camera),
+                      onPressed: _uploadingAvatar
+                          ? null
+                          : () => _pickAvatar(ImageSource.camera),
                       icon: const Icon(Icons.camera_alt_outlined, size: 16),
                       label: const Text('Chụp ảnh'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => _pickAvatar(ImageSource.gallery),
+                      onPressed: _uploadingAvatar
+                          ? null
+                          : () => _pickAvatar(ImageSource.gallery),
                       icon: const Icon(Icons.photo_library_outlined, size: 16),
                       label: const Text('Thư viện'),
                     ),
-                    if (avatarUrl != null)
+                    if (avatarUrl != null && avatarUrl.isNotEmpty)
                       TextButton(
-                        onPressed: () => ref
-                            .read(profileControllerProvider.notifier)
-                            .updateAvatar(null),
+                        onPressed: _uploadingAvatar
+                            ? null
+                            : () => ref
+                                .read(profileControllerProvider.notifier)
+                                .updateAvatar(null),
                         child: const Text(
                           'Xóa ảnh',
                           style: TextStyle(color: AppColors.danger),
@@ -200,7 +201,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           ),
           const SizedBox(height: 14),
           const Text(
-            'Thông tin cá nhân (08.02)',
+            'Thông tin cá nhân',
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
@@ -224,25 +225,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           ),
           const SizedBox(height: 18),
           const Text(
-            'Thông tin sinh viên VKU (08.05)',
+            'Thông tin sinh viên',
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 10),
-          PaperCard(
-            backgroundColor:
-                isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm,
-            child: const Row(
-              children: [
-                Icon(Icons.school_outlined, color: AppColors.primary, size: 20),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    VkuConstants.universityName,
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(

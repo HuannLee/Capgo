@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,8 +6,10 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../chat/presentation/controllers/chat_controller.dart';
+import '../../../profile/presentation/controllers/profile_controller.dart';
 import '../../domain/entities/feed_entities.dart';
 import '../controllers/feed_controller.dart';
 
@@ -20,6 +20,9 @@ class HomeFeedScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).user;
+    final profileAvatar =
+        ref.watch(profileControllerProvider).bundle?.profile.avatarUrl;
+    final currentAvatarUrl = profileAvatar ?? user?.avatarUrl;
     final feedState = ref.watch(feedControllerProvider);
     final unreadCount = ref.watch(notificationsControllerProvider).unreadCount;
     final conversations = ref.watch(conversationsControllerProvider).conversations;
@@ -83,8 +86,12 @@ class HomeFeedScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         color: AppColors.primary,
-        onRefresh: () =>
+        onRefresh: () async {
+          await Future.wait([
             ref.read(feedControllerProvider.notifier).loadPosts(),
+            ref.read(notificationsControllerProvider.notifier).load(),
+          ]);
+        },
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -102,21 +109,21 @@ class HomeFeedScreen extends ConsumerWidget {
             const SizedBox(height: 14),
             PaperCard(
               onTap: () => context.push('/feed/create'),
-              child: const Row(
+              child: Row(
                 children: [
-                  CircleAvatar(
-                    backgroundColor: AppColors.bgWarm,
-                    child:
-                        Icon(Icons.edit_outlined, color: AppColors.primary),
+                  UserAvatar(
+                    avatarUrl: currentAvatarUrl,
+                    fallbackName: user?.fullName ?? 'CapGo',
+                    radius: 20,
                   ),
-                  SizedBox(width: 12),
-                  Expanded(
+                  const SizedBox(width: 12),
+                  const Expanded(
                     child: Text(
                       'Hôm nay bạn muốn chia sẻ gì?',
                       style: TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
-                  Icon(Icons.image_outlined, color: AppColors.primary),
+                  const Icon(Icons.image_outlined, color: AppColors.primary),
                 ],
               ),
             ),
@@ -268,6 +275,7 @@ class HomeFeedScreen extends ConsumerWidget {
                 _FeedPostCard(
                   post: post,
                   isOwnPost: post.authorId == (user?.id ?? ''),
+                  ownAvatarUrl: currentAvatarUrl,
                 ),
                 const SizedBox(height: 12),
               ],
@@ -319,8 +327,13 @@ class _FilterBar extends StatelessWidget {
 class _FeedPostCard extends ConsumerWidget {
   final FeedPost post;
   final bool isOwnPost;
+  final String? ownAvatarUrl;
 
-  const _FeedPostCard({required this.post, required this.isOwnPost});
+  const _FeedPostCard({
+    required this.post,
+    required this.isOwnPost,
+    this.ownAvatarUrl,
+  });
 
   String _relativeTime(DateTime dt) {
     final diff = DateTime.now().difference(dt);
@@ -332,30 +345,16 @@ class _FeedPostCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final initials = post.authorName
-        .split(' ')
-        .where((e) => e.isNotEmpty)
-        .take(2)
-        .map((e) => e[0].toUpperCase())
-        .join();
-
     return PaperCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              CircleAvatar(
+              UserAvatar(
+                avatarUrl: isOwnPost ? ownAvatarUrl : null,
+                fallbackName: post.authorName,
                 radius: 18,
-                backgroundColor: AppColors.bgWarm,
-                child: Text(
-                  initials,
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -538,22 +537,12 @@ class _PostImagePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (pathOrUrl.startsWith('http')) {
-      return Image.network(
-        pathOrUrl,
-        height: 180,
-        width: double.infinity,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-      );
-    }
-    final file = File(pathOrUrl);
-    if (!file.existsSync()) return const SizedBox.shrink();
-    return Image.file(
-      file,
+    return capGoImage(
+      pathOrUrl,
       height: 180,
       width: double.infinity,
       fit: BoxFit.cover,
+      errorWidget: const SizedBox.shrink(),
     );
   }
 }

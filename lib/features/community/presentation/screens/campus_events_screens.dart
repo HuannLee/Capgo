@@ -488,7 +488,7 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Đăng ký nhận Vé điện tử QR (04.07)',
+                    'Đăng ký nhận Vé điện tử QR',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 12),
@@ -594,7 +594,7 @@ class _QrTicketCard extends StatelessWidget {
           Row(
             children: [
               const Text(
-                'Vé điện tử QR Code (04.08)',
+                'Vé điện tử QR Code',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const Spacer(),

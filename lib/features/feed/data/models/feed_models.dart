@@ -253,8 +253,9 @@ class AppNotificationModel extends AppNotification {
       targetRoute: map['target_route'] as String?,
       targetId: map['target_id'] as String?,
       isRead: ((map['is_read'] as int?) ?? 0) == 1,
-      createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
-          DateTime.now(),
+      createdAt:
+          DateTime.tryParse((map['created_at'] as String?) ?? '')?.toLocal() ??
+              DateTime.now(),
     );
   }
 
@@ -267,8 +268,9 @@ class AppNotificationModel extends AppNotification {
       targetRoute: json['target_route'] as String?,
       targetId: json['target_id'] as String?,
       isRead: (json['is_read'] as bool?) ?? false,
-      createdAt: DateTime.tryParse((json['created_at'] as String?) ?? '') ??
-          DateTime.now(),
+      createdAt:
+          DateTime.tryParse((json['created_at'] as String?) ?? '')?.toLocal() ??
+              DateTime.now(),
     );
   }
 

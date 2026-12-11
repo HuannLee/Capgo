@@ -19,6 +19,6 @@ appId: vn.udn.vku.capgo
 - assertVisible: "Chơi ván mới"
 - back
 - tapOn: "Menu"
-- assertVisible: "Trang cá nhân (08.01)"
-- tapOn: "Trang cá nhân (08.01)"
+- assertVisible: "Trang cá nhân"
+- tapOn: "Trang cá nhân"
 - assertVisible: "Hồ sơ cá nhân"

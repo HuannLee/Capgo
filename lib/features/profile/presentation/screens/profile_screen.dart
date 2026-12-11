@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +6,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../controllers/profile_controller.dart';
@@ -54,7 +52,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final major = profile?.major ?? 'Công nghệ thông tin';
     final university = profile?.university ?? authUser?.university ?? 'VKU';
     final cohort = profile?.cohort ?? '2024 – 2028';
-    final avatarUrl = profile?.avatarUrl;
+    final avatarUrl = profile?.avatarUrl ?? authUser?.avatarUrl;
 
     final stats = bundle?.stats ?? const ProfileStats();
     final posts = bundle?.recentPosts ?? const [];
@@ -89,10 +87,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             children: [
                               GestureDetector(
                                 onTap: () => context.push('/profile/edit'),
-                                child: _AvatarPreview(
-                                  fullName: fullName,
+                                child: UserAvatar(
                                   avatarUrl: avatarUrl,
-                                  isDark: isDark,
+                                  fallbackName: fullName,
+                                  radius: 32,
                                 ),
                               ),
                               const SizedBox(width: 14),
@@ -347,75 +345,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       ),
                       itemBuilder: (_, i) {
                         final src = gallery[i];
-                        final isLocalFile = !src.startsWith('http') && !kIsWeb;
                         return ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child: isLocalFile
-                              ? Image.file(
-                                  File(src),
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => Container(
-                                    color: AppColors.bgWarm,
-                                    child: const Icon(Icons.image_outlined),
-                                  ),
-                                )
-                              : Image.network(
-                                  src,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => Container(
-                                    color: AppColors.bgWarm,
-                                    child: const Icon(Icons.image_outlined),
-                                  ),
-                                ),
+                          child: capGoImage(
+                            src,
+                            fit: BoxFit.cover,
+                            errorWidget: Container(
+                              color: AppColors.bgWarm,
+                              child: const Icon(Icons.image_outlined),
+                            ),
+                          ),
                         );
                       },
                     ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AvatarPreview extends StatelessWidget {
-  final String fullName;
-  final String? avatarUrl;
-  final bool isDark;
-
-  const _AvatarPreview({
-    required this.fullName,
-    required this.avatarUrl,
-    required this.isDark,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final initial =
-        fullName.trim().isNotEmpty ? fullName.trim()[0].toUpperCase() : 'C';
-
-    if (avatarUrl != null && avatarUrl!.isNotEmpty && !kIsWeb) {
-      if (avatarUrl!.startsWith('http')) {
-        return CircleAvatar(
-          radius: 32,
-          backgroundImage: NetworkImage(avatarUrl!),
-        );
-      }
-      return CircleAvatar(
-        radius: 32,
-        backgroundImage: FileImage(File(avatarUrl!)),
-      );
-    }
-
-    return CircleAvatar(
-      radius: 32,
-      backgroundColor: isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm,
-      child: Text(
-        initial,
-        style: TextStyle(
-          fontSize: 24,
-          fontWeight: FontWeight.w700,
-          color: isDark ? AppColors.darkPrimary : AppColors.primary,
         ),
       ),
     );
