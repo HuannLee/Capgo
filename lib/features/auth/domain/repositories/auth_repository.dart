@@ -1,5 +1,6 @@
 import 'package:fpdart/fpdart.dart';
 
+import '../../../../core/constants/vku_constants.dart';
 import '../../../../core/errors/failures.dart';
 import '../entities/user_profile.dart';
 
@@ -16,7 +17,8 @@ abstract class AuthRepository {
     required String fullName,
     required String studentId,
     required String className,
-    required String university,
+    String major = 'Công nghệ thông tin',
+    String university = VkuConstants.universityName,
     required String email,
     required String password,
   });

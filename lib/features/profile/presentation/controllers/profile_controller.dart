@@ -57,6 +57,7 @@ class ProfileController extends Notifier<ProfileState> {
       fallbackUsername: user.username,
       fallbackStudentId: user.studentId,
       fallbackClassName: user.className,
+      fallbackMajor: user.major,
       fallbackUniversity: user.university,
       fallbackBio: user.bio,
     );
@@ -89,6 +90,7 @@ class ProfileController extends Notifier<ProfileState> {
             email: ext.email,
             studentId: ext.studentId,
             className: ext.className,
+            major: ext.major,
             university: ext.university,
             bio: ext.bio,
           ),

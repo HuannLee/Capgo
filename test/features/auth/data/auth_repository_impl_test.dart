@@ -35,6 +35,7 @@ void main() {
     email: tEmail,
     studentId: '23IT.B061',
     className: '23GITB',
+    major: 'An toàn thông tin',
     university: 'Đại học CNTT & TT Việt - Hàn (VKU)',
   );
 
@@ -98,6 +99,7 @@ void main() {
         fullName: tUser.fullName,
         studentId: tUser.studentId,
         className: tUser.className,
+        major: tUser.major,
         university: tUser.university,
         email: tEmail,
         password: tPassword,
@@ -161,6 +163,7 @@ void main() {
         fullName: tUser.fullName,
         studentId: tUser.studentId,
         className: tUser.className,
+        major: tUser.major,
         university: tUser.university,
         email: tEmail,
         password: tPassword,
@@ -171,12 +174,17 @@ void main() {
       fullName: tUser.fullName,
       studentId: tUser.studentId,
       className: tUser.className,
+      major: tUser.major,
       university: tUser.university,
       email: tEmail,
       password: tPassword,
     );
 
     expect(result, const Right<Failure, UserProfile>(tUser));
+    result.fold(
+      (_) => fail('Expected Right'),
+      (u) => expect(u.major, 'An toàn thông tin'),
+    );
     verify(() => mockAppDatabase.clearSocialSessionCache()).called(1);
     verifyNever(() => mockLocal.seedDemoOfflineDataIfEmpty(any()));
   });

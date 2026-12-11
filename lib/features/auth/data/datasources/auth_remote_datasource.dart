@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../../../../core/constants/env_config.dart';
+import '../../../../core/constants/vku_constants.dart';
 import '../../../../core/errors/exceptions.dart';
 import '../models/user_profile_model.dart';
 
@@ -11,7 +12,8 @@ abstract class AuthRemoteDataSource {
     required String fullName,
     required String studentId,
     required String className,
-    required String university,
+    String major = 'Công nghệ thông tin',
+    String university = VkuConstants.universityName,
     required String email,
     required String password,
   });
@@ -124,8 +126,10 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       email: normalizedEmail,
       studentId: (user.userMetadata?['student_id'] as String?) ?? 'SV240001',
       className: (user.userMetadata?['class_name'] as String?) ?? 'CNTT 24A',
+      major:
+          (user.userMetadata?['major'] as String?) ?? 'Công nghệ thông tin',
       university: (user.userMetadata?['university'] as String?) ??
-          'Đại học CNTT & TT Việt - Hàn (VKU)',
+          VkuConstants.universityName,
     );
   }
 
@@ -134,7 +138,8 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     required String fullName,
     required String studentId,
     required String className,
-    required String university,
+    String major = 'Công nghệ thông tin',
+    String university = VkuConstants.universityName,
     required String email,
     required String password,
   }) async {
@@ -151,6 +156,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           'full_name': fullName,
           'student_id': studentId,
           'class_name': className,
+          'major': major,
           'university': university,
         },
       );
@@ -178,6 +184,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       email: normalizedEmail,
       studentId: studentId,
       className: className,
+      major: major,
       university: university,
     );
 
@@ -200,6 +207,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           'email': normalizedEmail,
           'student_id': studentId,
           'class_name': className,
+          'major': major,
           'university': university,
         });
       } catch (_) {

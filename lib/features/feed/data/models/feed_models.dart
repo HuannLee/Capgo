@@ -56,12 +56,17 @@ class FeedPostModel extends FeedPost {
     final profile = json['profiles'] as Map<String, dynamic>?;
     final resolvedAuthor =
         authorName ?? (profile?['full_name'] as String?) ?? 'Sinh viên CapGo';
+    final authorClass = profile?['class_name'] as String?;
 
     return FeedPostModel(
       id: json['id'] as String,
       authorId: (json['author_id'] as String?) ?? '',
       authorName: resolvedAuthor,
-      authorSubtitle: _buildSubtitle(topic: topic, visibility: visibility),
+      authorSubtitle: _buildSubtitle(
+        topic: topic,
+        visibility: visibility,
+        authorClass: authorClass,
+      ),
       content: (json['content'] as String?) ?? '',
       topic: topic,
       hashtags: ((json['hashtags'] as List?) ?? const [])
@@ -119,10 +124,16 @@ class FeedPostModel extends FeedPost {
   static String _buildSubtitle({
     required String topic,
     required String visibility,
+    String? authorClass,
   }) {
     if (visibility == 'group') return topic;
-    if (visibility == 'class') return 'Lớp CNTT 24A';
+    if (visibility == 'class') {
+      return (authorClass != null && authorClass.trim().isNotEmpty)
+          ? 'Lớp $authorClass'
+          : 'Cùng lớp';
+    }
     if (visibility == 'friends') return 'Bạn bè';
+    if (visibility == 'public') return 'Toàn trường VKU';
     return topic;
   }
 }

@@ -14,6 +14,7 @@ abstract class ProfileLocalDataSource {
     String? fallbackUsername,
     String? fallbackStudentId,
     String? fallbackClassName,
+    String? fallbackMajor,
     String? fallbackUniversity,
     String? fallbackBio,
   });
@@ -25,6 +26,7 @@ abstract class ProfileLocalDataSource {
     String? fallbackUsername,
     String? fallbackStudentId,
     String? fallbackClassName,
+    String? fallbackMajor,
     String? fallbackUniversity,
     String? fallbackBio,
   });
@@ -112,6 +114,7 @@ class ProfileLocalDataSourceImpl implements ProfileLocalDataSource {
     String? fallbackUsername,
     String? fallbackStudentId,
     String? fallbackClassName,
+    String? fallbackMajor,
     String? fallbackUniversity,
     String? fallbackBio,
   }) async {
@@ -134,6 +137,9 @@ class ProfileLocalDataSourceImpl implements ProfileLocalDataSource {
       email: email,
       studentId: fallbackStudentId ?? 'SV240001',
       className: fallbackClassName ?? 'CNTT 24A',
+      major: (fallbackMajor?.trim().isNotEmpty ?? false)
+          ? fallbackMajor!.trim()
+          : 'Công nghệ thông tin',
       university:
           fallbackUniversity ?? 'Đại học CNTT & TT Việt - Hàn (VKU)',
       bio: fallbackBio ?? 'Học cùng nhau, tiến bộ mỗi ngày.',
@@ -175,6 +181,7 @@ class ProfileLocalDataSourceImpl implements ProfileLocalDataSource {
     String? fallbackUsername,
     String? fallbackStudentId,
     String? fallbackClassName,
+    String? fallbackMajor,
     String? fallbackUniversity,
     String? fallbackBio,
   }) async {
@@ -186,6 +193,7 @@ class ProfileLocalDataSourceImpl implements ProfileLocalDataSource {
       fallbackUsername: fallbackUsername,
       fallbackStudentId: fallbackStudentId,
       fallbackClassName: fallbackClassName,
+      fallbackMajor: fallbackMajor,
       fallbackUniversity: fallbackUniversity,
       fallbackBio: fallbackBio,
     );

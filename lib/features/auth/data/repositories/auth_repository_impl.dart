@@ -2,6 +2,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/env_config.dart';
+import '../../../../core/constants/vku_constants.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/errors/exceptions.dart';
 import '../../../../core/errors/failures.dart';
@@ -123,6 +124,7 @@ class AuthRepositoryImpl implements AuthRepository {
                   fullName: localUser.fullName,
                   studentId: localUser.studentId,
                   className: localUser.className,
+                  major: localUser.major,
                   university: localUser.university,
                   email: normalized,
                   password: password,
@@ -188,7 +190,8 @@ class AuthRepositoryImpl implements AuthRepository {
     required String fullName,
     required String studentId,
     required String className,
-    required String university,
+    String major = 'Công nghệ thông tin',
+    String university = VkuConstants.universityName,
     required String email,
     required String password,
   }) async {
@@ -201,6 +204,7 @@ class AuthRepositoryImpl implements AuthRepository {
             fullName: fullName,
             studentId: studentId,
             className: className,
+            major: major,
             university: university,
             email: normalized,
             password: password,
@@ -223,6 +227,7 @@ class AuthRepositoryImpl implements AuthRepository {
         email: normalized,
         studentId: studentId,
         className: className,
+        major: major,
         university: university,
       );
       await _appDatabase.clearSocialSessionCache();

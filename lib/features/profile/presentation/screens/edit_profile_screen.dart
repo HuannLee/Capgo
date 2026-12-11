@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/vku_constants.dart';
 import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../controllers/profile_controller.dart';
@@ -23,13 +24,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _nameCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
-  final _universityCtrl = TextEditingController();
-  final _majorCtrl = TextEditingController();
   final _classCtrl = TextEditingController();
   final _cohortCtrl = TextEditingController();
   final _studentIdCtrl = TextEditingController();
   final _picker = ImagePicker();
 
+  String _selectedMajor = VkuConstants.majors.first;
   bool _hydrated = false;
   bool _saving = false;
 
@@ -50,8 +50,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       _nameCtrl.text = p?.fullName ?? authUser?.fullName ?? '';
       _usernameCtrl.text = p?.username ?? authUser?.username ?? '';
       _bioCtrl.text = p?.bio ?? authUser?.bio ?? '';
-      _universityCtrl.text = p?.university ?? authUser?.university ?? '';
-      _majorCtrl.text = p?.major ?? 'Công nghệ thông tin';
+      _selectedMajor = p?.major ?? authUser?.major ?? VkuConstants.majors.first;
       _classCtrl.text = p?.className ?? authUser?.className ?? '';
       _cohortCtrl.text = p?.cohort ?? '2024 – 2028';
       _studentIdCtrl.text = p?.studentId ?? authUser?.studentId ?? '';
@@ -63,8 +62,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _nameCtrl.dispose();
     _usernameCtrl.dispose();
     _bioCtrl.dispose();
-    _universityCtrl.dispose();
-    _majorCtrl.dispose();
     _classCtrl.dispose();
     _cohortCtrl.dispose();
     _studentIdCtrl.dispose();
@@ -114,8 +111,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     }
 
     final errStudent = await ctrl.updateStudentInfo(
-      university: _universityCtrl.text.trim(),
-      major: _majorCtrl.text.trim(),
+      university: VkuConstants.universityName,
+      major: _selectedMajor,
       className: _classCtrl.text.trim(),
       cohort: _cohortCtrl.text.trim(),
       studentId: _studentIdCtrl.text.trim(),
@@ -227,18 +224,44 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           ),
           const SizedBox(height: 18),
           const Text(
-            'Thông tin sinh viên (08.05)',
+            'Thông tin sinh viên VKU (08.05)',
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
-          TextField(
-            controller: _universityCtrl,
-            decoration: const InputDecoration(labelText: 'Trường đại học *'),
+          PaperCard(
+            backgroundColor:
+                isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm,
+            child: const Row(
+              children: [
+                Icon(Icons.school_outlined, color: AppColors.primary, size: 20),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    VkuConstants.universityName,
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 10),
-          TextField(
-            controller: _majorCtrl,
-            decoration: const InputDecoration(labelText: 'Ngành học'),
+          DropdownButtonFormField<String>(
+            initialValue: VkuConstants.majors.contains(_selectedMajor)
+                ? _selectedMajor
+                : null,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Ngành học tại VKU *'),
+            items: VkuConstants.majors
+                .map(
+                  (m) => DropdownMenuItem<String>(
+                    value: m,
+                    child: Text(m, overflow: TextOverflow.ellipsis),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setState(() => _selectedMajor = v);
+            },
           ),
           const SizedBox(height: 10),
           Row(

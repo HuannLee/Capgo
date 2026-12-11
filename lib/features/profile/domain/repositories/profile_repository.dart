@@ -11,6 +11,7 @@ abstract class ProfileRepository {
     String? fallbackUsername,
     String? fallbackStudentId,
     String? fallbackClassName,
+    String? fallbackMajor,
     String? fallbackUniversity,
     String? fallbackBio,
   });

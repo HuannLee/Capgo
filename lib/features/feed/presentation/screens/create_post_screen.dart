@@ -23,7 +23,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
   final List<String> _hashtags = [];
   final List<String> _imagePaths = [];
   String _selectedTopic = 'Chia sẻ học tập';
-  String _selectedVisibility = 'class';
+  String _selectedVisibility = 'public';
   bool _isSubmitting = false;
 
   static const _topics = [
@@ -34,10 +34,10 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
   ];
 
   static const _visibilities = [
-    ('class', 'Bạn bè trong lớp'),
+    ('public', 'Công khai (Toàn trường VKU)'),
+    ('class', 'Bạn bè cùng lớp'),
     ('friends', 'Bạn bè'),
     ('group', 'Nhóm'),
-    ('public', 'Công khai'),
   ];
 
   @override

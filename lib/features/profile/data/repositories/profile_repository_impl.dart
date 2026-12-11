@@ -28,6 +28,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
     String? fallbackUsername,
     String? fallbackStudentId,
     String? fallbackClassName,
+    String? fallbackMajor,
     String? fallbackUniversity,
     String? fallbackBio,
   }) async {
@@ -39,6 +40,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
         fallbackUsername: fallbackUsername,
         fallbackStudentId: fallbackStudentId,
         fallbackClassName: fallbackClassName,
+        fallbackMajor: fallbackMajor,
         fallbackUniversity: fallbackUniversity,
         fallbackBio: fallbackBio,
       );
