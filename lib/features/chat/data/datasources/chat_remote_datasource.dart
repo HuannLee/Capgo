@@ -28,10 +28,37 @@ abstract class ChatRemoteDataSource {
   });
   Future<List<ChatMessageModel>> fetchMessages(String conversationId);
   Future<void> sendMessage(ChatMessageModel msg);
+  Future<void> createGroupConversation({
+    required String conversationId,
+    required String title,
+    required String creatorId,
+    required List<String> memberIds,
+    required String lastMessageText,
+  });
+  Future<List<GroupMemberModel>> fetchGroupMembers(String conversationId);
+  Future<void> updateMessagePin({
+    required String messageId,
+    required bool isPinned,
+    required String pinCategory,
+  });
+  Future<void> leaveGroup({
+    required String conversationId,
+    required String userId,
+  });
+  Future<List<GroupPollModel>> fetchPolls(
+    String conversationId,
+    String currentUserId,
+  );
+  Future<void> upsertPoll({
+    required GroupPollModel poll,
+    required String creatorId,
+    required String currentUserId,
+  });
 }
 
 class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
   SupabaseClient get _client => Supabase.instance.client;
+  final Map<String, Set<String>> _pollOptionVoters = {};
 
   static final RegExp _uuidRegex = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -347,5 +374,210 @@ class ChatRemoteDataSourceImpl implements ChatRemoteDataSource {
         'last_message_at': msg.createdAt.toUtc().toIso8601String(),
       }).eq('id', msg.conversationId);
     }
+  }
+
+  @override
+  Future<void> createGroupConversation({
+    required String conversationId,
+    required String title,
+    required String creatorId,
+    required List<String> memberIds,
+    required String lastMessageText,
+  }) async {
+    if (!_canCallRemote ||
+        !_isUuid(conversationId) ||
+        !_isUuid(creatorId)) {
+      return;
+    }
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await _client.from('conversations').upsert({
+      'id': conversationId,
+      'title': title,
+      'is_group': true,
+      'created_by': creatorId,
+      'last_message_text': lastMessageText,
+      'last_message_at': nowIso,
+    });
+
+    final memberRows = <Map<String, dynamic>>[
+      {
+        'conversation_id': conversationId,
+        'user_id': creatorId,
+        'role': 'admin',
+        'status': 'active',
+      },
+      for (final peerId in memberIds.where(_isUuid))
+        if (peerId != creatorId)
+          {
+            'conversation_id': conversationId,
+            'user_id': peerId,
+            'role': 'member',
+            'status': 'active',
+          },
+    ];
+    await _client.from('conversation_members').upsert(
+          memberRows,
+          onConflict: 'conversation_id,user_id',
+        );
+  }
+
+  @override
+  Future<List<GroupMemberModel>> fetchGroupMembers(
+    String conversationId,
+  ) async {
+    if (!_canCallRemote || !_isUuid(conversationId)) return const [];
+    final rows = await _client
+        .from('conversation_members')
+        .select('id, conversation_id, user_id, role, status, profiles(full_name, class_name)')
+        .eq('conversation_id', conversationId);
+
+    return (rows as List).map((raw) {
+      final r = raw as Map<String, dynamic>;
+      final prof = r['profiles'] as Map<String, dynamic>?;
+      return GroupMemberModel(
+        id: r['id'] as String,
+        conversationId: r['conversation_id'] as String,
+        userId: r['user_id'] as String,
+        fullName: (prof?['full_name'] as String?) ?? 'Thành viên',
+        className: (prof?['class_name'] as String?) ?? 'VKU',
+        role: (r['role'] as String?) ?? 'member',
+        status: (r['status'] as String?) ?? 'active',
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> updateMessagePin({
+    required String messageId,
+    required bool isPinned,
+    required String pinCategory,
+  }) async {
+    if (!_canCallRemote || !_isUuid(messageId)) return;
+    await _client.from('messages').update({
+      'is_pinned': isPinned,
+      'pin_category': pinCategory,
+    }).eq('id', messageId);
+  }
+
+  @override
+  Future<void> leaveGroup({
+    required String conversationId,
+    required String userId,
+  }) async {
+    if (!_canCallRemote || !_isUuid(conversationId) || !_isUuid(userId)) {
+      return;
+    }
+    await _client
+        .from('conversation_members')
+        .delete()
+        .eq('conversation_id', conversationId)
+        .eq('user_id', userId);
+  }
+
+  @override
+  Future<List<GroupPollModel>> fetchPolls(
+    String conversationId,
+    String currentUserId,
+  ) async {
+    if (!_canCallRemote || !_isUuid(conversationId)) return const [];
+    List<dynamic> rows;
+    try {
+      rows = await _client
+          .from('group_polls')
+          .select('*, profiles(full_name)')
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: false) as List<dynamic>;
+    } catch (_) {
+      rows = await _client
+          .from('group_polls')
+          .select()
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: false) as List<dynamic>;
+    }
+
+    return rows.map((raw) {
+      final p = raw as Map<String, dynamic>;
+      final pollId = p['id'] as String;
+      final prof = p['profiles'] as Map<String, dynamic>?;
+      final rawOpts = (p['options'] as List?) ?? const [];
+
+      final opts = rawOpts.map((item) {
+        final m = item as Map<String, dynamic>;
+        final optId = (m['id'] as String?) ?? '1';
+        final voters = ((m['voter_ids'] as List?) ?? const [])
+            .map((v) => '$v')
+            .toSet();
+        _pollOptionVoters['$pollId:$optId'] = voters;
+        final votes =
+            voters.isNotEmpty ? voters.length : (m['votes'] as int?) ?? 0;
+        return PollOptionEntity(
+          id: optId,
+          text: (m['text'] as String?) ?? '',
+          votes: votes,
+          votedByMe: voters.contains(currentUserId),
+        );
+      }).toList();
+
+      return GroupPollModel(
+        id: pollId,
+        conversationId: p['conversation_id'] as String,
+        creatorName: (prof?['full_name'] as String?) ?? 'Thành viên',
+        question: (p['question'] as String?) ?? '',
+        options: opts,
+        allowMultiple: (p['allow_multiple'] as bool?) ?? false,
+        isAnonymous: (p['is_anonymous'] as bool?) ?? false,
+        closesAt: p['closes_at'] != null
+            ? DateTime.tryParse(p['closes_at'] as String)?.toLocal()
+            : null,
+        isClosed: (p['is_closed'] as bool?) ?? false,
+        createdAt: DateTime.tryParse((p['created_at'] as String?) ?? '')
+                ?.toLocal() ??
+            DateTime.now(),
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> upsertPoll({
+    required GroupPollModel poll,
+    required String creatorId,
+    required String currentUserId,
+  }) async {
+    if (!_canCallRemote ||
+        !_isUuid(poll.id) ||
+        !_isUuid(poll.conversationId) ||
+        !_isUuid(creatorId)) {
+      return;
+    }
+
+    final optsPayload = poll.options.map((o) {
+      final key = '${poll.id}:${o.id}';
+      final voters = Set<String>.from(_pollOptionVoters[key] ?? const {});
+      if (o.votedByMe) {
+        voters.add(currentUserId);
+      } else {
+        voters.remove(currentUserId);
+      }
+      _pollOptionVoters[key] = voters;
+      return {
+        'id': o.id,
+        'text': o.text,
+        'votes': voters.isNotEmpty ? voters.length : o.votes,
+        'voter_ids': voters.toList(),
+      };
+    }).toList();
+
+    await _client.from('group_polls').upsert({
+      'id': poll.id,
+      'conversation_id': poll.conversationId,
+      'creator_id': creatorId,
+      'question': poll.question,
+      'options': optsPayload,
+      'allow_multiple': poll.allowMultiple,
+      'is_anonymous': poll.isAnonymous,
+      'closes_at': poll.closesAt?.toUtc().toIso8601String(),
+      'is_closed': poll.isClosed,
+      'created_at': poll.createdAt.toUtc().toIso8601String(),
+    });
   }
 }

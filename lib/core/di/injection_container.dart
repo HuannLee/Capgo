@@ -17,6 +17,7 @@ import '../../features/chat/domain/repositories/chat_repository.dart';
 import '../../features/chat/domain/usecases/call_usecases.dart';
 import '../../features/chat/domain/usecases/chat_usecases.dart';
 import '../../features/community/data/datasources/community_local_datasource.dart';
+import '../../features/community/data/datasources/community_remote_datasource.dart';
 import '../../features/community/data/datasources/qr_checkin_service.dart';
 import '../../features/community/data/repositories/community_repository_impl.dart';
 import '../../features/community/domain/repositories/community_repository.dart';
@@ -160,9 +161,17 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton<CommunityLocalDataSource>(
     () => CommunityLocalDataSourceImpl(sl()),
   );
+  sl.registerLazySingleton<CommunityRemoteDataSource>(
+    () => CommunityRemoteDataSourceImpl(),
+  );
   sl.registerLazySingleton(() => QrCheckInService());
   sl.registerLazySingleton<CommunityRepository>(
-    () => CommunityRepositoryImpl(local: sl(), syncEngine: sl()),
+    () => CommunityRepositoryImpl(
+      local: sl(),
+      syncEngine: sl(),
+      remote: sl(),
+      networkInfo: sl(),
+    ),
   );
   sl.registerLazySingleton(() => ManageCommunitiesUseCase(sl()));
   sl.registerLazySingleton(() => ManageEventsUseCase(sl()));

@@ -16,6 +16,7 @@ abstract class FeedLocalDataSource {
   Future<void> deletePost(String postId);
 
   Future<List<PostCommentModel>> getComments(String postId);
+  Future<void> upsertComments(String postId, List<PostCommentModel> comments);
   Future<void> insertComment(PostCommentModel comment);
   Future<PostCommentModel?> getCommentById(String commentId);
   Future<void> updateComment(PostCommentModel comment);
@@ -333,6 +334,35 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
       orderBy: 'created_at ASC',
     );
     return rows.map(PostCommentModel.fromLocalMap).toList();
+  }
+
+  @override
+  Future<void> upsertComments(
+    String postId,
+    List<PostCommentModel> comments,
+  ) async {
+    if (comments.isEmpty) return;
+    final db = await _db.database;
+    final batch = db.batch();
+    for (final c in comments) {
+      batch.insert(
+        'post_comments_local',
+        c.toLocalMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+    final count = Sqflite.firstIntValue(
+          await db.rawQuery(
+            'SELECT COUNT(*) FROM post_comments_local WHERE post_id = ?',
+            [postId],
+          ),
+        ) ??
+        comments.length;
+    await db.rawUpdate(
+      'UPDATE posts_local SET comments_count = ? WHERE id = ?',
+      [count, postId],
+    );
   }
 
   @override

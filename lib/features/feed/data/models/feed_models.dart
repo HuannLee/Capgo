@@ -50,6 +50,8 @@ class FeedPostModel extends FeedPost {
   factory FeedPostModel.fromSupabaseJson(
     Map<String, dynamic> json, {
     String? authorName,
+    String? currentUserId,
+    Set<String>? savedPostIds,
   }) {
     final topic = (json['topic'] as String?) ?? 'Chia sẻ học tập';
     final visibility = (json['visibility'] as String?) ?? 'class';
@@ -58,8 +60,25 @@ class FeedPostModel extends FeedPost {
         authorName ?? (profile?['full_name'] as String?) ?? 'Sinh viên CapGo';
     final authorClass = profile?['class_name'] as String?;
 
+    final rawLikes = json['post_likes'] as List<dynamic>?;
+    final likesCount = rawLikes != null
+        ? rawLikes.length
+        : (json['likes_count'] as int?) ?? 0;
+    final isLiked = rawLikes != null &&
+        currentUserId != null &&
+        rawLikes.any(
+          (e) => e is Map && e['user_id'] == currentUserId,
+        );
+
+    final rawComments = json['post_comments'] as List<dynamic>?;
+    final commentsCount = rawComments != null
+        ? rawComments.length
+        : (json['comments_count'] as int?) ?? 0;
+
+    final postId = json['id'] as String;
+
     return FeedPostModel(
-      id: json['id'] as String,
+      id: postId,
       authorId: (json['author_id'] as String?) ?? '',
       authorName: resolvedAuthor,
       authorSubtitle: _buildSubtitle(
@@ -76,10 +95,10 @@ class FeedPostModel extends FeedPost {
           .map((e) => '$e')
           .toList(),
       visibility: visibility,
-      likesCount: (json['likes_count'] as int?) ?? 0,
-      commentsCount: (json['comments_count'] as int?) ?? 0,
-      isLiked: false,
-      isSaved: false,
+      likesCount: likesCount,
+      commentsCount: commentsCount,
+      isLiked: isLiked,
+      isSaved: savedPostIds?.contains(postId) ?? false,
       createdAt: DateTime.tryParse((json['created_at'] as String?) ?? '') ??
           DateTime.now(),
     );
@@ -162,6 +181,23 @@ class PostCommentModel extends PostComment {
       likesCount: (map['likes_count'] as int?) ?? 0,
       isLiked: ((map['is_liked'] as int?) ?? 0) == 1,
       createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
+          DateTime.now(),
+    );
+  }
+
+  factory PostCommentModel.fromSupabaseJson(Map<String, dynamic> json) {
+    final profile = json['profiles'] as Map<String, dynamic>?;
+    return PostCommentModel(
+      id: json['id'] as String,
+      postId: (json['post_id'] as String?) ?? '',
+      authorId: (json['author_id'] as String?) ?? '',
+      authorName: (profile?['full_name'] as String?) ?? 'Sinh viên CapGo',
+      parentId: json['parent_id'] as String?,
+      content: (json['content'] as String?) ?? '',
+      likesCount: (json['likes_count'] as int?) ?? 0,
+      isLiked: false,
+      createdAt: DateTime.tryParse((json['created_at'] as String?) ?? '')
+              ?.toLocal() ??
           DateTime.now(),
     );
   }

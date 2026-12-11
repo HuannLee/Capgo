@@ -167,6 +167,16 @@ class FeedRepositoryImpl implements FeedRepository {
         createdAt: existing.createdAt,
       );
       await _local.upsertPost(updated);
+      final isDemo = await _isDemoUser();
+      if (!isDemo && await _networkInfo.isConnected) {
+        try {
+          await _remote.toggleLikePost(
+            postId: postId,
+            userId: _currentUserId,
+            liked: nextLiked,
+          );
+        } catch (_) {}
+      }
       return Right(updated);
     } catch (e) {
       return Left(CacheFailure('Không thể cập nhật lượt thích: $e'));
@@ -180,6 +190,7 @@ class FeedRepositoryImpl implements FeedRepository {
       if (existing == null) {
         return const Left(CacheFailure('Không tìm thấy bài viết.'));
       }
+      final nextSaved = !existing.isSaved;
       final updated = FeedPostModel(
         id: existing.id,
         authorId: existing.authorId,
@@ -193,10 +204,21 @@ class FeedRepositoryImpl implements FeedRepository {
         likesCount: existing.likesCount,
         commentsCount: existing.commentsCount,
         isLiked: existing.isLiked,
-        isSaved: !existing.isSaved,
+        isSaved: nextSaved,
         createdAt: existing.createdAt,
       );
       await _local.upsertPost(updated);
+      final isDemo = await _isDemoUser();
+      if (!isDemo && await _networkInfo.isConnected) {
+        try {
+          await _remote.toggleSavePost(
+            postId: postId,
+            userId: _currentUserId,
+            title: existing.content,
+            saved: nextSaved,
+          );
+        } catch (_) {}
+      }
       return Right(updated);
     } catch (e) {
       return Left(CacheFailure('Không thể lưu bài viết: $e'));
@@ -207,12 +229,22 @@ class FeedRepositoryImpl implements FeedRepository {
   Future<Either<Failure, Unit>> deletePost(String postId) async {
     try {
       await _local.deletePost(postId);
-      await _syncEngine.enqueue(
-        tableName: 'posts',
-        recordId: postId,
-        operation: SyncOperation.delete,
-        payload: {'id': postId},
-      );
+      var deletedRemote = false;
+      final isDemo = await _isDemoUser();
+      if (!isDemo && await _networkInfo.isConnected) {
+        try {
+          await _remote.deletePost(postId);
+          deletedRemote = true;
+        } catch (_) {}
+      }
+      if (!deletedRemote) {
+        await _syncEngine.enqueue(
+          tableName: 'posts',
+          recordId: postId,
+          operation: SyncOperation.delete,
+          payload: {'id': postId},
+        );
+      }
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Không thể xóa bài viết: $e'));
@@ -222,8 +254,16 @@ class FeedRepositoryImpl implements FeedRepository {
   @override
   Future<Either<Failure, List<PostComment>>> getComments(String postId) async {
     try {
-      if (await _isDemoUser()) {
+      final isDemo = await _isDemoUser();
+      if (isDemo) {
         await _local.seedInitialFeedIfEmpty(_currentUserId);
+      } else if (await _networkInfo.isConnected) {
+        try {
+          final remoteComments = await _remote.fetchComments(postId);
+          if (remoteComments.isNotEmpty) {
+            await _local.upsertComments(postId, remoteComments);
+          }
+        } catch (_) {}
       }
       final list = await _local.getComments(postId);
       return Right(list);
@@ -253,12 +293,23 @@ class FeedRepositoryImpl implements FeedRepository {
         createdAt: DateTime.now(),
       );
       await _local.insertComment(comment);
-      await _syncEngine.enqueue(
-        tableName: 'post_comments',
-        recordId: comment.id,
-        operation: SyncOperation.upsert,
-        payload: comment.toSupabasePayload(),
-      );
+
+      var syncedDirectly = false;
+      final isDemo = await _isDemoUser();
+      if (!isDemo && await _networkInfo.isConnected) {
+        try {
+          await _remote.addComment(comment);
+          syncedDirectly = true;
+        } catch (_) {}
+      }
+      if (!syncedDirectly) {
+        await _syncEngine.enqueue(
+          tableName: 'post_comments',
+          recordId: comment.id,
+          operation: SyncOperation.upsert,
+          payload: comment.toSupabasePayload(),
+        );
+      }
       return Right(comment);
     } catch (e) {
       return Left(CacheFailure('Không thể gửi bình luận: $e'));
@@ -288,6 +339,12 @@ class FeedRepositoryImpl implements FeedRepository {
         createdAt: existing.createdAt,
       );
       await _local.updateComment(updated);
+      final isDemo = await _isDemoUser();
+      if (!isDemo && await _networkInfo.isConnected) {
+        try {
+          await _remote.updateCommentLikes(commentId, updated.likesCount);
+        } catch (_) {}
+      }
       return Right(updated);
     } catch (e) {
       return Left(CacheFailure('Không thể thả tim bình luận: $e'));
