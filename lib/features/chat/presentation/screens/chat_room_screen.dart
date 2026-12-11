@@ -830,44 +830,27 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                 border: Border(top: BorderSide(color: borderColor)),
               ),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  if (conv?.isGroup == true) ...[
-                    Material(
-                      color: primary.withValues(alpha: 0.14),
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: _openGroupToolsSheet,
-                        child: Tooltip(
-                          message: 'Công cụ nhóm',
-                          child: SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: Icon(
-                              Icons.add_rounded,
-                              size: 20,
-                              color: primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
                   IconButton(
                     tooltip: 'Chọn ảnh',
                     constraints:
-                        const BoxConstraints(minWidth: 34, minHeight: 34),
+                        const BoxConstraints(minWidth: 36, minHeight: 36),
                     padding: const EdgeInsets.all(6),
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                     icon: Icon(Icons.image_outlined, size: 20, color: primary),
                     onPressed: _pickAndPreviewImages,
                   ),
                   IconButton(
                     tooltip: 'Đính kèm tài liệu',
                     constraints:
-                        const BoxConstraints(minWidth: 34, minHeight: 34),
+                        const BoxConstraints(minWidth: 36, minHeight: 36),
                     padding: const EdgeInsets.all(6),
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                     icon: Icon(
                       Icons.attach_file_rounded,
                       size: 20,
