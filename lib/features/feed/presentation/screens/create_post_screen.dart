@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../controllers/feed_controller.dart';
 
@@ -202,10 +203,11 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
         children: [
           Row(
             children: [
-              const CircleAvatar(
+              LiveUserAvatar(
+                userId: user?.id,
+                avatarUrl: user?.avatarUrl,
+                fallbackName: user?.fullName ?? 'Nguyễn An',
                 radius: 20,
-                backgroundColor: AppColors.bgWarm,
-                child: Icon(Icons.person_outline, color: AppColors.primary),
               ),
               const SizedBox(width: 10),
               Column(

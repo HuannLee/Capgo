@@ -3,8 +3,11 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../constants/app_colors.dart';
+import '../services/avatar_cache_controller.dart';
 
 Uint8List? _decodeDataUriBytes(String source) {
   if (!source.startsWith('data:image/')) return null;
@@ -150,6 +153,54 @@ class UserAvatar extends StatelessWidget {
               ),
             )
           : null,
+    );
+  }
+}
+
+/// Avatar tự đồng bộ theo [userId] từ [avatarCacheProvider] và phiên đăng nhập hiện tại.
+class LiveUserAvatar extends ConsumerWidget {
+  final String? userId;
+  final String? avatarUrl;
+  final String fallbackName;
+  final double radius;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final double? fontSize;
+
+  const LiveUserAvatar({
+    super.key,
+    required this.userId,
+    this.avatarUrl,
+    required this.fallbackName,
+    this.radius = 20,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.fontSize,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final uid = userId?.trim();
+    final cached = uid != null && uid.isNotEmpty
+        ? ref.watch(avatarCacheProvider.select((m) => m[uid]))
+        : null;
+    final authUser = ref.watch(authControllerProvider.select((s) => s.user));
+    final ownUrl =
+        (uid != null && authUser != null && authUser.id == uid)
+            ? authUser.avatarUrl
+            : null;
+
+    final effectiveUrl = (avatarUrl != null && avatarUrl!.trim().isNotEmpty)
+        ? avatarUrl!.trim()
+        : ((cached != null && cached.isNotEmpty) ? cached : ownUrl);
+
+    return UserAvatar(
+      avatarUrl: effectiveUrl,
+      fallbackName: fallbackName,
+      radius: radius,
+      backgroundColor: backgroundColor,
+      foregroundColor: foregroundColor,
+      fontSize: fontSize,
     );
   }
 }

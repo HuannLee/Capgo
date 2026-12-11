@@ -7,6 +7,7 @@ import '../../domain/entities/profile_entities.dart';
 abstract class ProfileRemoteDataSource {
   Future<ExtendedUserProfile?> fetchProfile(String userId);
   Future<void> upsertProfile(ExtendedUserProfile profile);
+  Future<void> updateAvatar(String userId, String? avatarUrl);
   Future<List<SavedItem>> fetchSavedItems(String userId);
   Future<void> upsertSavedItem(SavedItem item);
   Future<void> deleteSavedItem(String userId, String itemId);
@@ -75,10 +76,9 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
         _client.auth.currentUser?.id != profile.id) {
       return;
     }
-    await _client.from('profiles').upsert({
-      'id': profile.id,
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final updateData = <String, dynamic>{
       'full_name': profile.fullName,
-      'username': profile.username,
       'email': profile.email,
       'student_id': profile.studentId,
       'class_name': profile.className,
@@ -93,8 +93,33 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
       'language': profile.language,
       'privacy_settings': profile.privacySettings.toJson(),
       'notification_settings': profile.notificationSettings.toJson(),
+      'updated_at': nowIso,
+    };
+    final updated = await _client
+        .from('profiles')
+        .update(updateData)
+        .eq('id', profile.id)
+        .select('id');
+    if ((updated as List).isEmpty) {
+      await _client.from('profiles').upsert({
+        'id': profile.id,
+        'username': profile.username.trim().isEmpty ? null : profile.username,
+        ...updateData,
+      });
+    }
+  }
+
+  @override
+  Future<void> updateAvatar(String userId, String? avatarUrl) async {
+    if (!_canCallRemote ||
+        !_isUuid(userId) ||
+        _client.auth.currentUser?.id != userId) {
+      return;
+    }
+    await _client.from('profiles').update({
+      'avatar_url': avatarUrl,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
+    }).eq('id', userId);
   }
 
   @override

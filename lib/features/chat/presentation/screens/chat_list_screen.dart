@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/services/avatar_cache_controller.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../controllers/chat_controller.dart';
 
 /// Màn hình 03.01 - Danh sách tin nhắn & 09.05 Empty state (khớp 100% Figma).
@@ -80,6 +82,7 @@ class ChatListScreen extends ConsumerWidget {
         onRefresh: () async {
           await ref.read(conversationsControllerProvider.notifier).load();
           await ref.read(friendsControllerProvider.notifier).load();
+          await ref.read(avatarCacheProvider.notifier).refreshAll();
         },
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -152,16 +155,10 @@ class ChatListScreen extends ConsumerWidget {
                         children: [
                           Stack(
                             children: [
-                              CircleAvatar(
+                              LiveUserAvatar(
+                                userId: peer.peerId,
+                                fallbackName: peer.fullName,
                                 radius: 22,
-                                backgroundColor: AppColors.bgWarm,
-                                child: Text(
-                                  peer.fullName[0],
-                                  style: const TextStyle(
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
                               ),
                               Positioned(
                                 right: 0,
@@ -230,20 +227,27 @@ class ChatListScreen extends ConsumerWidget {
                   onTap: () => context.push('/chat/room/${conv.id}'),
                   child: Row(
                     children: [
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor: conv.isGroup
-                            ? AppColors.bgWarm
-                            : AppColors.successSurface,
-                        child: Icon(
-                          conv.isGroup
-                              ? Icons.groups_outlined
-                              : Icons.person_outline,
-                          color: conv.isGroup
-                              ? AppColors.primary
-                              : AppColors.success,
+                      if (!conv.isGroup && conv.peerId != null)
+                        LiveUserAvatar(
+                          userId: conv.peerId,
+                          fallbackName: conv.title,
+                          radius: 22,
+                        )
+                      else
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: conv.isGroup
+                              ? AppColors.bgWarm
+                              : AppColors.successSurface,
+                          child: Icon(
+                            conv.isGroup
+                                ? Icons.groups_outlined
+                                : Icons.person_outline,
+                            color: conv.isGroup
+                                ? AppColors.primary
+                                : AppColors.success,
+                          ),
                         ),
-                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

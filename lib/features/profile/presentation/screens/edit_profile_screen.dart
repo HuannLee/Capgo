@@ -71,8 +71,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     try {
       final file = await _picker.pickImage(
         source: source,
-        imageQuality: 72,
+        imageQuality: 70,
         maxWidth: 320,
+        maxHeight: 320,
       );
       if (file == null) return;
       if (mounted) setState(() => _uploadingAvatar = true);

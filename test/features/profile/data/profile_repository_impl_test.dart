@@ -77,12 +77,14 @@ void main() {
         userId: userId,
         filePrefix: 'avatar',
         fallbackBase64DataUri: true,
-        maxFallbackBytes: 180000,
+        maxFallbackBytes: 1200000,
       ),
     ).thenAnswer((_) async => uploadedUrl);
-    when(() => mockLocal.updateProfileRow(any()))
-        .thenAnswer((inv) async => inv.positionalArguments.first as ExtendedUserProfile);
-    when(() => mockRemote.upsertProfile(any())).thenAnswer((_) async {});
+    when(() => mockLocal.updateProfileRow(any())).thenAnswer(
+      (inv) async => inv.positionalArguments.first as ExtendedUserProfile,
+    );
+    when(() => mockRemote.updateAvatar(userId, uploadedUrl))
+        .thenAnswer((_) async {});
 
     final res = await repository.updateAvatar(
       userId: userId,
@@ -92,7 +94,7 @@ void main() {
     expect(res.isRight(), isTrue);
     final updated = res.getOrElse((_) => baseProfile);
     expect(updated.avatarUrl, uploadedUrl);
-    verify(() => mockRemote.upsertProfile(any())).called(1);
+    verify(() => mockRemote.updateAvatar(userId, uploadedUrl)).called(1);
     verifyNever(
       () => mockSync.enqueue(
         tableName: any(named: 'tableName'),

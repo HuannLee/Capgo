@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/feed_entities.dart';
 import '../controllers/feed_controller.dart';
@@ -224,19 +225,11 @@ class _CommentTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
+          LiveUserAvatar(
+            userId: comment.authorId,
+            fallbackName: comment.authorName,
             radius: 15,
-            backgroundColor: AppColors.bgWarm,
-            child: Text(
-              comment.authorName.isNotEmpty
-                  ? comment.authorName[0].toUpperCase()
-                  : 'A',
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
+            fontSize: 11,
           ),
           const SizedBox(width: 10),
           Expanded(

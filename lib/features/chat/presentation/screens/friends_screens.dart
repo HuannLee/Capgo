@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/services/avatar_cache_controller.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../controllers/chat_controller.dart';
@@ -126,8 +128,10 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
             // Tab 1: 03.23 Khám phá bạn học
             RefreshIndicator(
               color: AppColors.primary,
-              onRefresh: () =>
-                  ref.read(friendsControllerProvider.notifier).load(),
+              onRefresh: () async {
+                await ref.read(friendsControllerProvider.notifier).load();
+                await ref.read(avatarCacheProvider.notifier).refreshAll();
+              },
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
@@ -185,16 +189,10 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
                         onTap: () => context.push('/chat/peer/${p.peerId}'),
                         child: Row(
                           children: [
-                            CircleAvatar(
+                            LiveUserAvatar(
+                              userId: p.peerId,
+                              fallbackName: p.fullName,
                               radius: 22,
-                              backgroundColor: AppColors.bgWarm,
-                              child: Text(
-                                p.fullName.isNotEmpty ? p.fullName[0] : 'U',
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -284,8 +282,10 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
             // Tab 2: 03.24 Lời mời kết bạn
             RefreshIndicator(
               color: AppColors.primary,
-              onRefresh: () =>
-                  ref.read(friendsControllerProvider.notifier).load(),
+              onRefresh: () async {
+                await ref.read(friendsControllerProvider.notifier).load();
+                await ref.read(avatarCacheProvider.notifier).refreshAll();
+              },
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
@@ -311,17 +311,35 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              p.fullName,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            Text(
-                              '${p.className} · ${p.major}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
+                            Row(
+                              children: [
+                                LiveUserAvatar(
+                                  userId: p.peerId,
+                                  fallbackName: p.fullName,
+                                  radius: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        p.fullName,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700),
+                                      ),
+                                      Text(
+                                        '${p.className} · ${p.major}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 10),
                             Row(
@@ -363,6 +381,11 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
                     PaperCard(
                       child: ListTile(
                         contentPadding: EdgeInsets.zero,
+                        leading: LiveUserAvatar(
+                          userId: p.peerId,
+                          fallbackName: p.fullName,
+                          radius: 20,
+                        ),
                         title: Text(
                           p.fullName,
                           style: const TextStyle(fontWeight: FontWeight.w700),
@@ -388,8 +411,10 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
             // Tab 3: 03.26 Quản lý danh sách bạn bè & nhóm riêng
             RefreshIndicator(
               color: AppColors.primary,
-              onRefresh: () =>
-                  ref.read(friendsControllerProvider.notifier).load(),
+              onRefresh: () async {
+                await ref.read(friendsControllerProvider.notifier).load();
+                await ref.read(avatarCacheProvider.notifier).refreshAll();
+              },
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
@@ -441,12 +466,10 @@ class _FriendsHubScreenState extends ConsumerState<FriendsHubScreen> {
                         onTap: () => context.push('/chat/peer/${f.peerId}'),
                         child: ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            backgroundColor: AppColors.bgWarm,
-                            child: Text(
-                              f.fullName.isNotEmpty ? f.fullName[0] : 'U',
-                              style: const TextStyle(color: AppColors.primary),
-                            ),
+                          leading: LiveUserAvatar(
+                            userId: f.peerId,
+                            fallbackName: f.fullName,
+                            radius: 20,
                           ),
                           title: Text(
                             f.fullName,
@@ -517,17 +540,10 @@ class PeerProfileScreen extends ConsumerWidget {
           PaperCard(
             child: Column(
               children: [
-                CircleAvatar(
+                LiveUserAvatar(
+                  userId: target.peerId,
+                  fallbackName: target.fullName,
                   radius: 34,
-                  backgroundColor: AppColors.bgWarm,
-                  child: Text(
-                    target.fullName[0],
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/services/avatar_cache_controller.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/loading_skeleton.dart';
 import '../../../../core/widgets/paper_card.dart';
@@ -90,6 +91,7 @@ class HomeFeedScreen extends ConsumerWidget {
           await Future.wait([
             ref.read(feedControllerProvider.notifier).loadPosts(),
             ref.read(notificationsControllerProvider.notifier).load(),
+            ref.read(avatarCacheProvider.notifier).refreshAll(),
           ]);
         },
         child: ListView(
@@ -275,7 +277,6 @@ class HomeFeedScreen extends ConsumerWidget {
                 _FeedPostCard(
                   post: post,
                   isOwnPost: post.authorId == (user?.id ?? ''),
-                  ownAvatarUrl: currentAvatarUrl,
                 ),
                 const SizedBox(height: 12),
               ],
@@ -327,12 +328,10 @@ class _FilterBar extends StatelessWidget {
 class _FeedPostCard extends ConsumerWidget {
   final FeedPost post;
   final bool isOwnPost;
-  final String? ownAvatarUrl;
 
   const _FeedPostCard({
     required this.post,
     required this.isOwnPost,
-    this.ownAvatarUrl,
   });
 
   String _relativeTime(DateTime dt) {
@@ -351,8 +350,8 @@ class _FeedPostCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              UserAvatar(
-                avatarUrl: isOwnPost ? ownAvatarUrl : null,
+              LiveUserAvatar(
+                userId: post.authorId,
                 fallbackName: post.authorName,
                 radius: 18,
               ),

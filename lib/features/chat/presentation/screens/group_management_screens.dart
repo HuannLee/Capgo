@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../controllers/chat_controller.dart';
 
@@ -310,10 +311,10 @@ class GroupMembersScreen extends ConsumerWidget {
             PaperCard(
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: AppColors.bgWarm,
-                  child: Text(m.fullName[0],
-                      style: const TextStyle(color: AppColors.primary)),
+                leading: LiveUserAvatar(
+                  userId: m.userId,
+                  fallbackName: m.fullName,
+                  radius: 20,
                 ),
                 title: Text(m.fullName,
                     style: const TextStyle(fontWeight: FontWeight.w700)),

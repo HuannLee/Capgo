@@ -173,13 +173,25 @@ class ProfileRepositoryImpl implements ProfileRepository {
           userId: userId,
           filePrefix: 'avatar',
           fallbackBase64DataUri: true,
-          maxFallbackBytes: 180000,
+          maxFallbackBytes: 1200000,
         );
       }
       final updated = resolvedUrl == null
           ? current.copyWith(clearAvatar: true)
           : current.copyWith(avatarUrl: resolvedUrl);
-      await _saveAndSyncProfile(updated);
+      await _local.updateProfileRow(updated);
+      var syncedDirectly = false;
+      if (_remote != null && await _isOnline) {
+        try {
+          await _remote.updateAvatar(userId, updated.avatarUrl);
+          syncedDirectly = true;
+        } catch (_) {
+          // Fallback sang hàng đợi Offline LWW
+        }
+      }
+      if (!syncedDirectly) {
+        await _enqueueProfileSync(updated);
+      }
       return right(updated);
     } on Exception {
       return left(const CacheFailure('Không thể cập nhật ảnh đại diện.'));

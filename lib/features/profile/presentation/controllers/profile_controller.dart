@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/avatar_cache_controller.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../auth/domain/entities/user_profile.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
@@ -69,6 +70,9 @@ class ProfileController extends Notifier<ProfileState> {
           bundle: bundle,
           clearError: true,
         );
+        ref
+            .read(avatarCacheProvider.notifier)
+            .put(bundle.profile.id, bundle.profile.avatarUrl);
         _syncAuthUserFromExtended(bundle.profile);
         ref.read(themeControllerProvider.notifier).applyStoragePreferences(
               themeMode: bundle.profile.themeMode,
@@ -159,6 +163,9 @@ class ProfileController extends Notifier<ProfileState> {
     return res.fold(
       (f) => f.message,
       (updated) async {
+        ref
+            .read(avatarCacheProvider.notifier)
+            .put(updated.id, updated.avatarUrl);
         final current = ref.read(authControllerProvider).user;
         if (current != null) {
           ref.read(authControllerProvider.notifier).updateCachedUser(
