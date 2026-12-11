@@ -17,6 +17,7 @@ import '../../features/chat/domain/repositories/chat_repository.dart';
 import '../../features/chat/domain/usecases/call_usecases.dart';
 import '../../features/chat/domain/usecases/chat_usecases.dart';
 import '../../features/community/data/datasources/community_local_datasource.dart';
+import '../../features/community/data/datasources/community_remote_datasource.dart';
 import '../../features/community/data/datasources/qr_checkin_service.dart';
 import '../../features/community/data/repositories/community_repository_impl.dart';
 import '../../features/community/domain/repositories/community_repository.dart';
@@ -36,6 +37,7 @@ import '../../features/games/data/repositories/games_repository_impl.dart';
 import '../../features/games/domain/repositories/games_repository.dart';
 import '../../features/games/domain/usecases/games_usecases.dart';
 import '../../features/profile/data/datasources/profile_local_datasource.dart';
+import '../../features/profile/data/datasources/profile_remote_datasource.dart';
 import '../../features/profile/data/repositories/profile_repository_impl.dart';
 import '../../features/profile/domain/repositories/profile_repository.dart';
 import '../../features/profile/domain/usecases/profile_usecases.dart';
@@ -51,6 +53,7 @@ import '../../features/study/domain/usecases/semester_usecases.dart';
 import '../ai/ocr_service.dart';
 import '../database/app_database.dart';
 import '../network/network_info.dart';
+import '../services/media_storage_service.dart';
 import '../sync/sync_engine.dart';
 
 final sl = GetIt.instance;
@@ -66,6 +69,7 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton(() => AppDatabase());
   sl.registerLazySingleton(() => SyncEngine(sl(), sl()));
   sl.registerLazySingleton(() => OcrService());
+  sl.registerLazySingleton(() => MediaStorageService());
 
   // Feature 01: Auth DataSources & Repository
   sl.registerLazySingleton<AuthLocalDataSource>(
@@ -104,6 +108,7 @@ Future<void> setupLocator() async {
       remote: sl(),
       networkInfo: sl(),
       syncEngine: sl(),
+      mediaStorage: sl(),
     ),
   );
   sl.registerLazySingleton(() => GetPostsUseCase(sl()));
@@ -160,9 +165,18 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton<CommunityLocalDataSource>(
     () => CommunityLocalDataSourceImpl(sl()),
   );
+  sl.registerLazySingleton<CommunityRemoteDataSource>(
+    () => CommunityRemoteDataSourceImpl(),
+  );
   sl.registerLazySingleton(() => QrCheckInService());
   sl.registerLazySingleton<CommunityRepository>(
-    () => CommunityRepositoryImpl(local: sl(), syncEngine: sl()),
+    () => CommunityRepositoryImpl(
+      local: sl(),
+      syncEngine: sl(),
+      remote: sl(),
+      networkInfo: sl(),
+      mediaStorage: sl(),
+    ),
   );
   sl.registerLazySingleton(() => ManageCommunitiesUseCase(sl()));
   sl.registerLazySingleton(() => ManageEventsUseCase(sl()));
@@ -220,8 +234,17 @@ Future<void> setupLocator() async {
   sl.registerLazySingleton<ProfileLocalDataSource>(
     () => ProfileLocalDataSourceImpl(sl()),
   );
+  sl.registerLazySingleton<ProfileRemoteDataSource>(
+    () => ProfileRemoteDataSourceImpl(),
+  );
   sl.registerLazySingleton<ProfileRepository>(
-    () => ProfileRepositoryImpl(local: sl(), syncEngine: sl()),
+    () => ProfileRepositoryImpl(
+      local: sl(),
+      remote: sl(),
+      networkInfo: sl(),
+      mediaStorage: sl(),
+      syncEngine: sl(),
+    ),
   );
   sl.registerLazySingleton(() => GetProfileBundleUseCase(sl()));
   sl.registerLazySingleton(() => UpdateProfileUseCase(sl()));

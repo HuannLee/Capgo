@@ -213,12 +213,28 @@ class ChatRepositoryImpl implements ChatRepository {
         );
       }
 
-      await _syncEngine.enqueue(
-        tableName: 'conversations',
-        recordId: conv.id,
-        operation: SyncOperation.upsert,
-        payload: conv.toSupabasePayload(uid),
-      );
+      var syncedRemotely = false;
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          await _remote.createGroupConversation(
+            conversationId: conv.id,
+            title: conv.title,
+            creatorId: uid,
+            memberIds: members.map((m) => m.peerId).toList(),
+            lastMessageText: conv.lastMessageText,
+          );
+          syncedRemotely = true;
+        } catch (_) {}
+      }
+      if (!syncedRemotely) {
+        await _syncEngine.enqueue(
+          tableName: 'conversations',
+          recordId: conv.id,
+          operation: SyncOperation.upsert,
+          payload: conv.toSupabasePayload(uid),
+        );
+      }
       return Right(conv);
     } catch (e) {
       return Left(CacheFailure('Không thể tạo nhóm mới: $e'));
@@ -284,6 +300,15 @@ class ChatRepositoryImpl implements ChatRepository {
   Future<Either<Failure, Unit>> leaveGroup(String conversationId) async {
     try {
       await _local.deleteConversation(conversationId);
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          await _remote.leaveGroup(
+            conversationId: conversationId,
+            userId: _currentUserId,
+          );
+        } catch (_) {}
+      }
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Không thể rời nhóm: $e'));
@@ -431,6 +456,16 @@ class ChatRepositoryImpl implements ChatRepository {
         createdAt: existing.createdAt,
       );
       await _local.upsertMessage(updated);
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          await _remote.updateMessagePin(
+            messageId: updated.id,
+            isPinned: updated.isPinned,
+            pinCategory: updated.pinCategory,
+          );
+        } catch (_) {}
+      }
       return Right(updated);
     } catch (e) {
       return Left(CacheFailure('Không thể ghim tin nhắn: $e'));
@@ -472,6 +507,12 @@ class ChatRepositoryImpl implements ChatRepository {
         createdAt: DateTime.now(),
       );
       await _local.upsertMessage(sent);
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          await _remote.sendMessage(sent);
+        } catch (_) {}
+      }
       return const Right(unit);
     } catch (e) {
       return Left(CacheFailure('Không thể gửi ngay tin hẹn giờ: $e'));
@@ -507,6 +548,15 @@ class ChatRepositoryImpl implements ChatRepository {
   ) async {
     try {
       await _ensureSeeded();
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          final remoteMembers = await _remote.fetchGroupMembers(conversationId);
+          for (final m in remoteMembers) {
+            await _local.upsertMember(m);
+          }
+        } catch (_) {}
+      }
       final list = await _local.getGroupMembers(conversationId);
       return Right(list);
     } catch (e) {
@@ -577,6 +627,18 @@ class ChatRepositoryImpl implements ChatRepository {
   ) async {
     try {
       await _ensureSeeded();
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          final remotePolls = await _remote.fetchPolls(
+            conversationId,
+            _currentUserId,
+          );
+          for (final p in remotePolls) {
+            await _local.upsertPoll(p);
+          }
+        } catch (_) {}
+      }
       final list = await _local.getPolls(conversationId);
       return Right(list);
     } catch (e) {
@@ -610,6 +672,16 @@ class ChatRepositoryImpl implements ChatRepository {
         createdAt: DateTime.now(),
       );
       await _local.upsertPoll(poll);
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          await _remote.upsertPoll(
+            poll: poll,
+            creatorId: _currentUserId,
+            currentUserId: _currentUserId,
+          );
+        } catch (_) {}
+      }
       return Right(poll);
     } catch (e) {
       return Left(CacheFailure('Không thể tạo bình chọn: $e'));
@@ -656,6 +728,16 @@ class ChatRepositoryImpl implements ChatRepository {
         createdAt: poll.createdAt,
       );
       await _local.upsertPoll(updated);
+      final isDemo = await _isDemoUser();
+      if (!isDemo && _remote != null && await _isOnline()) {
+        try {
+          await _remote.upsertPoll(
+            poll: updated,
+            creatorId: _currentUserId,
+            currentUserId: _currentUserId,
+          );
+        } catch (_) {}
+      }
       return Right(updated);
     } catch (e) {
       return Left(CacheFailure('Không thể ghi nhận phiếu bầu: $e'));

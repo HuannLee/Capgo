@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/community_entities.dart';
 import '../controllers/community_controller.dart';
@@ -627,7 +626,7 @@ class LostFoundScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Đăng tin Đồ thất lạc (04.12)',
+                  'Đăng tin Đồ thất lạc',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 10),
@@ -849,12 +848,13 @@ class LostFoundScreen extends ConsumerWidget {
                       const SizedBox(height: 6),
                       Text(item.description, style: const TextStyle(fontSize: 13)),
                       if (item.imageUrl != null &&
-                          File(item.imageUrl!).existsSync()) ...[
+                          item.imageUrl!.trim().isNotEmpty &&
+                          capGoImageProvider(item.imageUrl) != null) ...[
                         const SizedBox(height: 10),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child: Image.file(
-                            File(item.imageUrl!),
+                          child: capGoImage(
+                            item.imageUrl!,
                             height: 140,
                             width: double.infinity,
                             fit: BoxFit.cover,

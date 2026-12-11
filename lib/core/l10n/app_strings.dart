@@ -24,43 +24,51 @@ class AppStrings {
 
   // Menu & Profile Hub
   String get menuTitle => isEnglish ? 'Menu & Account' : 'Menu';
-  String get viewProfile => isEnglish ? 'Personal Profile (08.01)' : 'Trang cá nhân (08.01)';
+  String get viewProfile => isEnglish ? 'Personal Profile' : 'Trang cá nhân';
   String get viewProfileSub => isEnglish
       ? 'Activity, Saved items, Photos & Student card'
       : 'Hoạt động, Nội dung đã lưu, Ảnh & Hồ sơ SV';
-  String get editProfileTitle =>
-      isEnglish ? 'Edit Profile & Student Info (08.02)' : 'Chỉnh sửa hồ sơ & Thông tin SV (08.02)';
+  String get editProfileTitle => isEnglish
+      ? 'Edit Profile & Student Info'
+      : 'Chỉnh sửa hồ sơ & Thông tin SV';
   String get savedItemsTitle =>
-      isEnglish ? 'Saved Library (08.04)' : 'Kho nội dung đã lưu (08.04)';
+      isEnglish ? 'Saved Library' : 'Kho nội dung đã lưu';
   String get savedItemsSub =>
       isEnglish ? 'Posts, Documents & Study links' : 'Bài viết, Tài liệu học tập & Liên kết';
-  String get financeTitle =>
-      isEnglish ? 'Student Finance & Receipt OCR (06.01)' : 'Tài chính sinh viên & OCR (06.01)';
+  String get financeTitle => isEnglish
+      ? 'Student Finance & Receipt OCR'
+      : 'Tài chính sinh viên & Quét hóa đơn';
   String get financeSub => isEnglish
       ? 'Expense tracking, Budgets, Group Funds, Bill Split'
       : 'Thu chi, Quét hóa đơn VND, Ngân sách, Quỹ nhóm';
-  String get communityTitle =>
-      isEnglish ? 'Community & Campus Life (04.01)' : 'Cộng đồng & Đời sống học đường (04.01)';
+  String get communityTitle => isEnglish
+      ? 'Community & Campus Life'
+      : 'Cộng đồng & Đời sống học đường';
   String get communitySub => isEnglish
       ? 'Clubs, QR Events, VKU Map, Study Rooms'
       : 'CLB, Sự kiện QR, Bản đồ VKU, Phòng tự học';
-  String get privacySecurityTitle =>
-      isEnglish ? 'Privacy, Password & Blocked List (08.06)' : 'Quyền riêng tư, Mật khẩu & Chặn (08.06)';
-  String get notificationsRemindersTitle =>
-      isEnglish ? 'Notifications & Study Reminders (08.10)' : 'Thông báo & Lịch nhắc học tập (08.10)';
-  String get appearanceLanguageTitle =>
-      isEnglish ? 'Appearance, Font Size & Language (08.13)' : 'Giao diện, Cỡ chữ & Ngôn ngữ (08.13)';
+  String get privacySecurityTitle => isEnglish
+      ? 'Privacy, Password & Blocked List'
+      : 'Quyền riêng tư, Mật khẩu & Chặn';
+  String get notificationsRemindersTitle => isEnglish
+      ? 'Notifications & Study Reminders'
+      : 'Thông báo & Lịch nhắc học tập';
+  String get appearanceLanguageTitle => isEnglish
+      ? 'Appearance, Font Size & Language'
+      : 'Giao diện, Cỡ chữ & Ngôn ngữ';
   String get darkModeTitle =>
       isEnglish ? 'Dark Mode (Espresso Night)' : 'Giao diện tối (Dark Mode)';
-  String get darkModeSub =>
-      isEnglish ? 'Instant appearance toggle (08.13)' : 'Tuỳ chỉnh giao diện (08.13)';
+  String get darkModeSub => isEnglish
+      ? 'Instant dark appearance toggle'
+      : 'Bật tắt giao diện tối ngay lập tức';
   String get syncNowTitle =>
       isEnglish ? 'Sync Offline Queue Now' : 'Đồng bộ Offline ngay';
   String syncQueueSub(int count) => isEnglish
       ? 'LWW Queue: $count pending record(s)'
       : 'Hàng đợi LWW: $count bản ghi chờ đồng bộ';
-  String get testingStatesTitle =>
-      isEnglish ? 'QA Testing States & Validation (09.00)' : 'Bộ tình huống kiểm thử (09.00)';
+  String get testingStatesTitle => isEnglish
+      ? 'QA Testing States & Validation'
+      : 'Trung tâm kiểm thử & Trạng thái';
   String get testingStatesSub =>
       isEnglish ? 'Error, Empty, Validation & Confirmations' : 'Trạng thái lỗi, trống, validation & xác nhận';
   String get logout => isEnglish ? 'Log Out' : 'Đăng xuất';

@@ -28,6 +28,7 @@ abstract class CommunityLocalDataSource {
   Future<void> cancelBooking(String bookingId);
   Future<List<LostFoundItemEntity>> getLostFound({String? itemType, String? query});
   Future<void> insertLostFound(LostFoundItemEntity item);
+  Future<void> upsertLostFoundItems(List<LostFoundItemEntity> items);
   Future<LostFoundItemEntity?> markLostFoundResolved(String itemId);
 }
 
@@ -939,6 +940,33 @@ class CommunityLocalDataSourceImpl implements CommunityLocalDataSource {
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  @override
+  Future<void> upsertLostFoundItems(List<LostFoundItemEntity> items) async {
+    if (items.isEmpty) return;
+    final db = await _db.database;
+    final batch = db.batch();
+    for (final item in items) {
+      batch.insert(
+        'lost_found_items_local',
+        {
+          'id': item.id,
+          'user_id': item.userId,
+          'author_name': item.authorName,
+          'item_type': item.itemType,
+          'title': item.title,
+          'location': item.location,
+          'occurred_at': item.occurredAt.toUtc().toIso8601String(),
+          'description': item.description,
+          'image_url': item.imageUrl,
+          'is_resolved': item.isResolved ? 1 : 0,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
   }
 
   @override

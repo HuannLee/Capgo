@@ -10,6 +10,7 @@ class UserProfile extends Equatable {
   final String major;
   final String university;
   final String bio;
+  final String? avatarUrl;
 
   const UserProfile({
     required this.id,
@@ -21,6 +22,7 @@ class UserProfile extends Equatable {
     this.major = 'Công nghệ thông tin',
     required this.university,
     this.bio = 'Học cùng nhau, tiến bộ mỗi ngày.',
+    this.avatarUrl,
   });
 
   @override
@@ -34,5 +36,6 @@ class UserProfile extends Equatable {
         major,
         university,
         bio,
+        avatarUrl,
       ];
 }

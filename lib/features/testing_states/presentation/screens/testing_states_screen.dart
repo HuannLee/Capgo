@@ -63,7 +63,7 @@ class _TestingStatesScreenState extends State<TestingStatesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Tình huống kiểm thử (09)')),
+      appBar: AppBar(title: const Text('Tình huống kiểm thử')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -98,7 +98,7 @@ class _TestingStatesScreenState extends State<TestingStatesScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  '09.01 — Kiểm thử thông báo đăng nhập sai',
+                  'Kiểm thử thông báo đăng nhập sai',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 6),
@@ -111,7 +111,7 @@ class _TestingStatesScreenState extends State<TestingStatesScreen> {
                   onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
-                        'Đã hiển thị lỗi xác thực thân thiện tiếng Việt (09.01).',
+                        'Đã hiển thị lỗi xác thực thân thiện tiếng Việt.',
                       ),
                     ),
                   ),
@@ -126,7 +126,7 @@ class _TestingStatesScreenState extends State<TestingStatesScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  '09.03 — Kiểm thử tạo sự kiện thiếu tiêu đề',
+                  'Kiểm thử tạo sự kiện thiếu tiêu đề',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -157,7 +157,7 @@ class _TestingStatesScreenState extends State<TestingStatesScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  '09.04 — Kiểm thử giao dịch số tiền <= 0',
+                  'Kiểm thử giao dịch số tiền <= 0',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -190,7 +190,7 @@ class _TestingStatesScreenState extends State<TestingStatesScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  '09.02 / 09.05 / 09.06 — Hộp thoại xác nhận & Đồng bộ LWW',
+                  'Hộp thoại xác nhận & Đồng bộ LWW',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -209,30 +209,30 @@ class _TestingStatesScreenState extends State<TestingStatesScreen> {
                   children: [
                     OutlinedButton(
                       onPressed: () => _showConfirmDialog(
-                        title: 'Bài viết còn trống (09.02)',
+                        title: 'Bài viết còn trống',
                         message:
                             'Vui lòng nhập nội dung hoặc đính kèm ít nhất 1 ảnh.',
                         confirmLabel: 'Đã hiểu',
                       ),
-                      child: const Text('Bài viết trống (09.02)'),
+                      child: const Text('Bài viết trống'),
                     ),
                     OutlinedButton(
                       onPressed: () => _showConfirmDialog(
-                        title: 'Xóa dữ liệu? (09.05)',
+                        title: 'Xóa dữ liệu?',
                         message:
                             'Dữ liệu sẽ được xóa khỏi SQLite và đồng bộ xóa lên máy chủ.',
                         confirmLabel: 'Xóa dữ liệu',
                       ),
-                      child: const Text('Xóa dữ liệu (09.05)'),
+                      child: const Text('Xóa dữ liệu'),
                     ),
                     OutlinedButton(
                       onPressed: () => _showConfirmDialog(
-                        title: 'Đăng xuất? (09.06)',
+                        title: 'Đăng xuất?',
                         message:
                             'Dữ liệu offline chưa đồng bộ sẽ được giữ an toàn trên máy.',
                         confirmLabel: 'Đăng xuất',
                       ),
-                      child: const Text('Đăng xuất (09.06)'),
+                      child: const Text('Đăng xuất'),
                     ),
                   ],
                 ),

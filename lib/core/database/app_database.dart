@@ -1,11 +1,13 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../../features/study/data/deadline_schema.dart';
+
 /// Offline-First Local Database (`sqflite`) cho CapGo.
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 11;
+  static const int _dbVersion = 13;
 
   Database? _database;
 
@@ -181,6 +183,7 @@ class AppDatabase {
         updated_at TEXT NOT NULL
       )
     ''');
+    await ensureDeadlineSchema(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -208,10 +211,12 @@ class AppDatabase {
     if (oldVersion < 5) {
       await _createCommunityTables(db);
     }
-    if (oldVersion < 10) {
+    if (oldVersion < 12) {
+      // Deadline v11 lacks the timetable additions from develop v10.
       await _upgradeMergedSchema(db);
+      await ensureDeadlineSchema(db);
     }
-    if (oldVersion < 11) {
+    if (oldVersion < 13) {
       await _addMissingColumns(db, 'courses_local', const [
         'grade_components TEXT',
       ]);

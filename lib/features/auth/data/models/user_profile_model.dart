@@ -11,6 +11,7 @@ class UserProfileModel extends UserProfile {
     super.major,
     required super.university,
     super.bio,
+    super.avatarUrl,
   });
 
   factory UserProfileModel.fromJson(Map<String, dynamic> json) {
@@ -26,6 +27,7 @@ class UserProfileModel extends UserProfile {
       university: (json['university'] as String?) ??
           'Đại học CNTT & TT Việt - Hàn (VKU)',
       bio: (json['bio'] as String?) ?? 'Học cùng nhau, tiến bộ mỗi ngày.',
+      avatarUrl: json['avatar_url'] as String?,
     );
   }
 
@@ -41,6 +43,7 @@ class UserProfileModel extends UserProfile {
       'major': major,
       'university': university,
       'bio': bio,
+      'avatar_url': ?avatarUrl,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     };
   }

@@ -92,23 +92,33 @@ class GamesRepositoryImpl implements GamesRepository {
       );
 
       await _local.saveScore(entry);
-      await _syncEngine.enqueue(
-        tableName: 'game_scores',
-        recordId: entry.id,
-        operation: SyncOperation.upsert,
-        payload: {
-          'id': entry.id,
-          'user_id': entry.userId,
-          'player_name': entry.playerName,
-          'game_type': entry.gameType.storageValue,
-          'mode_or_size': entry.modeOrSize,
-          'duration_seconds': entry.durationSeconds,
-          'moves_count': entry.movesCount,
-          'score': entry.score,
-          'won': entry.won,
-          'updated_at': entry.updatedAt.toUtc().toIso8601String(),
-        },
-      );
+      final payload = {
+        'id': entry.id,
+        'user_id': entry.userId,
+        'player_name': entry.playerName,
+        'game_type': entry.gameType.storageValue,
+        'mode_or_size': entry.modeOrSize,
+        'duration_seconds': entry.durationSeconds,
+        'moves_count': entry.movesCount,
+        'score': entry.score,
+        'won': entry.won,
+        'updated_at': entry.updatedAt.toUtc().toIso8601String(),
+      };
+      var syncedDirectly = false;
+      if (await _networkInfo.isConnected) {
+        try {
+          await _remote.upsertScore(entry);
+          syncedDirectly = true;
+        } catch (_) {}
+      }
+      if (!syncedDirectly) {
+        await _syncEngine.enqueue(
+          tableName: 'game_scores',
+          recordId: entry.id,
+          operation: SyncOperation.upsert,
+          payload: payload,
+        );
+      }
 
       return right(entry);
     } on Exception {
