@@ -826,9 +826,7 @@ class _FeedPostCard extends ConsumerWidget {
               child: _PostImagePreview(pathOrUrl: post.imageUrls.first),
             ),
           ],
-          const SizedBox(height: 12),
-          Divider(height: 1, thickness: 0.8, color: borderColor),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             children: [
               InkWell(
