@@ -7,7 +7,7 @@ import '../../features/study/data/deadline_schema.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 17;
+  static const int _dbVersion = 18;
 
   Database? _database;
 
@@ -125,6 +125,8 @@ class AppDatabase {
     await _createSemesterCourseIndex(db);
     await _createGpaTargets(db);
     await _createExamTable(db);
+    await _createSelfStudyTables(db);
+    await _createPracticeTables(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS deadlines_local (
@@ -202,17 +204,20 @@ class AppDatabase {
       await _createCommunityTables(db);
     }
     if (oldVersion < 12) {
-      // Deadline v11 lacks the timetable additions from develop v10.
+      // Deadline v11 lacks timetable additions from develop v10.
       await _upgradeMergedSchema(db);
       await ensureDeadlineSchema(db);
     }
-    if (oldVersion < 13) {
+    if (oldVersion < 18) {
+      // Develop v16 lacks document metadata. TV2-06 v17 lacks self-study tables.
       await _addMissingColumns(db, 'courses_local', const [
         'grade_components TEXT',
       ]);
       await _createGpaTargets(db);
+      await _createSelfStudyTables(db);
+      await _createPracticeTables(db);
+      await _ensureDocuments(db);
     }
-    if (oldVersion < 17) await _ensureDocuments(db);
   }
 
   Future<void> _ensureDocuments(Database db) async {
@@ -325,6 +330,73 @@ class AppDatabase {
         await db.execute('ALTER TABLE $table ADD COLUMN $definition');
       }
     }
+  }
+
+  Future<void> _createPracticeTables(Database db) async {
+    final batch = db.batch();
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS flashcard_decks_local (
+        user_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        PRIMARY KEY (user_id, id)
+      )
+    ''');
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS flashcards_local (
+        user_id TEXT NOT NULL,
+        deck_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        front_text TEXT NOT NULL,
+        back_text TEXT NOT NULL,
+        tags TEXT NOT NULL,
+        difficulty TEXT NOT NULL,
+        next_review_at INTEGER NOT NULL,
+        last_rating TEXT,
+        PRIMARY KEY (user_id, deck_id, id)
+      )
+    ''');
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS flashcard_review_days_local (
+        user_id TEXT NOT NULL,
+        deck_id TEXT NOT NULL,
+        study_day TEXT NOT NULL,
+        PRIMARY KEY (user_id, deck_id, study_day)
+      )
+    ''');
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS study_goals_local (
+        user_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, id)
+      )
+    ''');
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> _createSelfStudyTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS study_sessions_local (
+        user_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        intervals TEXT NOT NULL,
+        PRIMARY KEY (user_id, id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exam_review_plans_local (
+        user_id TEXT NOT NULL,
+        exam_id TEXT NOT NULL,
+        course_name TEXT NOT NULL,
+        starts_at TEXT NOT NULL,
+        minutes_per_day INTEGER NOT NULL,
+        weekdays TEXT NOT NULL,
+        days TEXT NOT NULL,
+        PRIMARY KEY (user_id, exam_id)
+      )
+    ''');
   }
 
   Future<void> _createExamTable(Database db) async {
@@ -838,6 +910,12 @@ class AppDatabase {
       'room_bookings_local',
       'lost_found_items_local',
       'schedule_events_local',
+      'study_sessions_local',
+      'exam_review_plans_local',
+      'study_goals_local',
+      'flashcard_review_days_local',
+      'flashcards_local',
+      'flashcard_decks_local',
       'exams_local',
       'semesters_local',
       'courses_local',

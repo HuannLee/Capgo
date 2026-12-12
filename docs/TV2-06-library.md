@@ -9,11 +9,11 @@ Từ Tiện ích → Tài liệu học tập, nhấn Thêm để nhập file, t�
 - Tự lưu sau 850 ms ngừng nhập, khi ứng dụng ra nền và khi quay lại. Nội dung thay đổi tạo snapshot trong cùng transaction. Khôi phục tạo phiên bản kế tiếp. Không hỗ trợ đồng chỉnh sửa.
 - Camera sau và ảnh thư viện dùng ML Kit Latin trên thiết bị. Tự động kiểm tra frame tối đa mỗi 400 ms, chụp ảnh khi phát hiện chữ và nhận dạng lại ảnh tĩnh. Thời gian trong màn kiểm tra là lần nhận dạng ảnh tĩnh. PDF có font Roboto đóng gói kèm giấy phép. Chia sẻ PDF qua hộp thoại Android tạo bản sao riêng, không thể thu hồi bản sao đó.
 
-## SQLite v17
+## SQLite v18
 
-Bản Calendar Test trước đây dùng v14, nhánh Pomodoro dùng v16. Khi mở bản cũ, kiểm tra PRAGMA table_info và chỉ thêm cột thiếu vào documents_local, giữ course_id, file_url, resource_kind, local_path và các bảng khác. Lịch sử và hàng chờ thu hồi dùng khóa gồm user_id và document_id. Dữ liệu đã nhận có ID cục bộ riêng cho từng tài khoản. Không hạ phiên bản. Phối hợp với các nhánh khác để giữ migration của cả hai khi tích hợp. Không cài lại bản v14 trực tiếp trên DB đã nâng lên v17.
+SQLite v18 hợp nhất dữ liệu tự học của develop v16 và thư viện của TV2-06 v17. Bản Calendar Test v14 cũng nâng cấp trực tiếp được. Migration kiểm tra cột trước khi thêm, tạo bảng thiếu và giữ nguyên đường dẫn file, lịch sử, chú thích cùng dữ liệu học tập. Không cài lại bản có schema thấp hơn trên database đã nâng cấp.
 
-Chạy flutter test --no-pub test/features/documents. Có thể đặt CAPGO_V14_FIXTURE trỏ tới bản sao SQLite v14 đã đóng và nhất quán. Test dùng thư mục tạm, không sửa bản nguồn. Bài v16 mô phỏng các bảng tính năng khác, không thay thế việc thử trên bản cài Pomodoro thật.
+Chạy flutter test --no-pub test/features/documents. Có thể đặt CAPGO_V14_FIXTURE trỏ tới bản sao SQLite v14 đã đóng và nhất quán. Test dùng thư mục tạm, không sửa bản nguồn.
 
 ## Nhóm trưởng · triển khai Supabase
 

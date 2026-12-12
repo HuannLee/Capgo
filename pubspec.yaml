@@ -58,3 +58,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/documents/
+    - assets/audio/rain.wav
+    - assets/study/quiz_questions.json

@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"
         tools:node="remove" tools:selector="com.crazecoder.openfile" />
 
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
     <application
         android:label="CapGo"
         android:name="${applicationName}"

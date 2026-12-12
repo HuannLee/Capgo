@@ -37,6 +37,7 @@ import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/profile/presentation/screens/saved_items_screen.dart';
 import '../../features/profile/presentation/screens/settings_preferences_screen.dart';
 import '../../features/study/presentation/screens/semester_plan_screen.dart';
+import '../../features/study/presentation/screens/self_study_screen.dart';
 import '../../features/study/presentation/screens/semester_transcript_screen.dart';
 import '../../features/documents/library_screen.dart';
 import '../../features/study/presentation/screens/study_utilities_hub_screen.dart';
@@ -81,6 +82,11 @@ final GoRouter appRouter = GoRouter(
             GoRoute(
               path: 'documents',
               builder: (_, _) => const LibraryScreen(),
+            ),
+            GoRoute(
+              path: 'self-study',
+              builder: (_, _) =>
+                  const SelfStudyAccountScope(builder: SelfStudyScreen.new),
             ),
           ],
         ),

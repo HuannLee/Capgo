@@ -13,31 +13,81 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<Database> fresh({int? version}) async {
-  final dir = await Directory.systemTemp.createTemp('capgo17');
+  final dir = await Directory.systemTemp.createTemp('capgo18');
   await databaseFactory.setDatabasesPath(dir.path);
   final file = '${dir.path}/capgo_offline.db';
   if (version != null) {
-    final backup = Platform.environment['CAPGO_V14_FIXTURE'];
-    if (backup != null) {
-      await File(backup).copy(file);
-    }
+    final backup = Platform.environment['CAPGO_V${version}_FIXTURE'];
+    if (backup != null) await File(backup).copy(file);
     final old = await databaseFactory.openDatabase(file);
-    await old.execute(
-      'CREATE TABLE IF NOT EXISTS documents_local(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,doc_type TEXT,content_text TEXT,updated_at TEXT,ocr_latency_ms INTEGER,course_id TEXT,local_path TEXT)',
-    );
-    await old.execute(
-      "INSERT INTO documents_local (id,user_id,title,doc_type,updated_at,local_path) VALUES ('test-old','a','a.pdf','pdf','now','documents/old.pdf')",
-    );
-    for (final table in [
-      'study_sessions_local',
-      'flashcards_local',
-      'quiz_questions_local',
-    ]) {
+    if (backup == null) {
       await old.execute(
-        'CREATE TABLE IF NOT EXISTS $table(id TEXT PRIMARY KEY)',
+        'CREATE TABLE courses_local(id TEXT PRIMARY KEY, grade_components TEXT)',
       );
+      await old.execute(
+        'CREATE TABLE documents_local(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,doc_type TEXT,content_text TEXT,updated_at TEXT,ocr_latency_ms INTEGER,course_id TEXT,file_url TEXT,resource_kind TEXT)',
+      );
+      if (version != 16) {
+        await old.execute(
+          'ALTER TABLE documents_local ADD COLUMN local_path TEXT',
+        );
+      }
+      if (version == 16) {
+        await old.execute(
+          'CREATE TABLE study_sessions_local(user_id TEXT NOT NULL,id TEXT NOT NULL,intervals TEXT NOT NULL,PRIMARY KEY(user_id,id))',
+        );
+      }
+      if (version == 17) {
+        for (final col in ['body_json', 'annotations_json', 'bookmarks']) {
+          await old.execute('ALTER TABLE documents_local ADD COLUMN $col TEXT');
+        }
+        await old.execute(
+          'CREATE TABLE document_versions_local(user_id TEXT NOT NULL,document_id TEXT NOT NULL,version_number INTEGER NOT NULL,content_snapshot TEXT NOT NULL,summary TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(user_id,document_id,version_number))',
+        );
+      }
+      await old.setVersion(version);
     }
-    await old.setVersion(version);
+    expect(await old.getVersion(), version);
+    await old.insert('documents_local', {
+      'id': 'test-old',
+      'user_id': 'a',
+      'title': 'a.pdf',
+      'doc_type': 'pdf',
+      'updated_at': 'now',
+      'file_url': 'remote/a.pdf',
+      if (version != 16) 'local_path': 'documents/old.pdf',
+      if (version == 17) ...{
+        'annotations_json': '[{"page":2}]',
+        'bookmarks': '[2]',
+      },
+    });
+    if (version == 16) {
+      await old.insert('study_sessions_local', {
+        'user_id': 'a',
+        'id': 'session',
+        'intervals': '[25]',
+      });
+    }
+    if (version == 17) {
+      for (final type in ['note', 'mindmap']) {
+        await old.insert('documents_local', {
+          'id': type,
+          'user_id': 'a',
+          'title': type,
+          'doc_type': type,
+          'updated_at': 'now',
+          'body_json': jsonEncode({'type': type}),
+        });
+        await old.insert('document_versions_local', {
+          'document_id': type,
+          'user_id': 'a',
+          'version_number': 1,
+          'summary': 'start',
+          'created_at': 'now',
+          'content_snapshot': type,
+        });
+      }
+    }
     await old.close();
   }
   final db = await AppDatabase().database;
@@ -52,30 +102,72 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
-  for (final version in [14, 16]) {
+  for (final version in <int?>[null, 14, 16, 17]) {
     test(
-      'migrates v$version without losing paths or unrelated tables',
+      version == null ? 'creates combined schema' : 'upgrades v$version to v18',
       () async {
         final db = await fresh(version: version);
-        expect(await db.getVersion(), 17);
+        expect(await db.getVersion(), 18);
         expect(
-          (await DocumentStore(db, 'a').find('test-old'))?['local_path'],
-          'documents/old.pdf',
-        );
-        expect(
-          (await db.rawQuery('pragma integrity_check')).first.values.single,
+          (await db.rawQuery('pragma integrity_check')).single.values.single,
           'ok',
         );
-        for (final t in [
-          'study_sessions_local',
+        await db.query(
+          'documents_local',
+          columns: [
+            'local_path',
+            'file_url',
+            'course_id',
+            'annotations_json',
+            'body_json',
+            'bookmarks',
+          ],
+        );
+        await db.query('document_versions_local', columns: ['version_number']);
+        await db.query(
           'flashcards_local',
-          'quiz_questions_local',
+          columns: ['front_text', 'next_review_at'],
+        );
+        for (final table in [
+          'study_goals_local',
+          'exam_review_plans_local',
+          'study_sessions_local',
+          'flashcard_decks_local',
+          'flashcard_review_days_local',
+          'document_revocations',
+          'gpa_targets_local',
         ]) {
-          await db.query(t, limit: 1);
+          await db.query(table, limit: 1);
+        }
+        if (version == null) return;
+        final store = DocumentStore(db, 'a');
+        final old = (await store.find('test-old'))!;
+        expect(old['file_url'], 'remote/a.pdf');
+        if (version != 16) expect(old['local_path'], 'documents/old.pdf');
+        if (version == 16) {
+          expect(
+            (await db.query(
+              'study_sessions_local',
+              where: "id='session'",
+            )).single['intervals'],
+            '[25]',
+          );
+        }
+        if (version == 17) {
+          expect(old['annotations_json'], '[{"page":2}]');
+          expect(old['bookmarks'], '[2]');
+          for (final type in ['note', 'mindmap']) {
+            expect(bodyOf((await store.find(type))!)['type'], type);
+            expect(
+              (await store.history(type)).single['content_snapshot'],
+              type,
+            );
+          }
         }
       },
     );
   }
+
   test('Version dedup, restore and user isolation', () async {
     final db = await fresh();
     final a = DocumentStore(db, 'a'), b = DocumentStore(db, 'b');

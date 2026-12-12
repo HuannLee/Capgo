@@ -3,6 +3,7 @@ import 'package:fpdart/fpdart.dart' show Either, Unit;
 import 'package:intl/intl.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/paper_card.dart';
 import '../../domain/schedule_event.dart';
 import '../widgets/schedule_event_appearance.dart';
@@ -90,7 +91,13 @@ class _StudyEventDetailScreenState extends State<StudyEventDetailScreen> {
     return PopScope(
       canPop: !_deleting,
       child: Scaffold(
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? AppColors.darkBgMain
+            : AppColors.bgSoft,
         appBar: AppBar(
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? AppColors.darkBgMain
+              : AppColors.bgSoft,
           title: const Text('Chi tiết sự kiện'),
           actions: [
             if (onEdit != null)
@@ -127,20 +134,24 @@ class _StudyEventDetailScreenState extends State<StudyEventDetailScreen> {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Row(
-              children: [
-                Icon(
-                  scheduleEventIcon(metadata.iconName),
-                  color: scheduleEventColor(metadata.colorHex),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _event.title,
-                    style: Theme.of(context).textTheme.headlineSmall,
+            PaperCard(
+              child: Row(
+                children: [
+                  Icon(
+                    scheduleEventIcon(metadata.iconName),
+                    color: scheduleEventColor(metadata.colorHex),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _event.title,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (metadata.notes.trim().isNotEmpty) ...[
               const SizedBox(height: 16),
@@ -177,6 +188,17 @@ class _StudyEventDetailScreenState extends State<StudyEventDetailScreen> {
                     leading: const Icon(Icons.access_time),
                     title: const Text('Giờ kết thúc'),
                     subtitle: Text(endLabel),
+                  ),
+                  if (_event.repeat != ScheduleRepeat.none)
+                    ListTile(
+                      leading: const Icon(Icons.repeat),
+                      title: const Text('Lặp lại'),
+                      subtitle: Text(_event.repeat.label),
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.notifications_outlined),
+                    title: const Text('Nhắc trước'),
+                    subtitle: Text(_event.reminder.label),
                   ),
                 ],
               ),
