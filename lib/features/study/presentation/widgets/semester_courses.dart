@@ -71,155 +71,198 @@ class _SemesterCoursesState extends State<SemesterCourses> {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: FutureBuilder<List<Course>>(
-            future: _courses,
-            builder: (context, snapshot) {
-              final courses = snapshot.data;
-              return CustomScrollView(
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          widget.header,
-                          if (courses != null && !snapshot.hasError) ...[
-                            _summary(context, courses),
-                            Text(
-                              'Danh sách môn',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
+    final theme = Theme.of(context);
+    return SafeArea(
+      top: false,
+      child: FutureBuilder<List<Course>>(
+        future: _courses,
+        builder: (context, snapshot) {
+          final courses = snapshot.data;
+          final header = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              widget.header,
+              if (courses != null) ...[
+                _summary(context, courses),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Danh sách môn',
+                        style: _heading(
+                          context,
+                        )?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          backgroundColor: theme.brightness == Brightness.light
+                              ? AppColors.primaryPressed
+                              : null,
+                          foregroundColor: theme.brightness == Brightness.light
+                              ? AppColors.bgWhite
+                              : null,
+                        ),
+                        onPressed: _openForm,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text(
+                          'Thêm môn học',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else if (snapshot.hasError) ...[
+                const Text('Không tải được danh sách môn học.'),
+                TextButton(onPressed: _reload, child: const Text('Thử lại')),
+              ] else
+                const Center(child: CircularProgressIndicator()),
+            ],
+          );
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // Keep the course actions visible when there is room for the list.
+                final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                final scrollAll =
+                    box.maxHeight < 370 * scale || box.maxWidth < 280;
+                final inlineLinks = scrollAll || box.maxHeight < 480 * scale;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!scrollAll) header,
+                    Expanded(
+                      child: CustomScrollView(
+                        slivers: [
+                          if (scrollAll) SliverToBoxAdapter(child: header),
+                          const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                          if (courses != null)
                             if (courses.isEmpty)
-                              const PaperCard(
-                                child: Text('Học kỳ này chưa có môn học.'),
+                              const SliverToBoxAdapter(
+                                child: PaperCard(
+                                  child: Text(
+                                    'Học kỳ này chưa có môn học.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              )
+                            else
+                              SliverList.separated(
+                                itemCount: courses.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, index) =>
+                                    _courseCard(context, courses[index]),
                               ),
-                          ] else if (snapshot.hasError) ...[
-                            const Text('Không tải được danh sách môn học.'),
-                            TextButton(
-                              onPressed: _reload,
-                              child: const Text('Thử lại'),
-                            ),
-                          ] else
-                            const Center(child: CircularProgressIndicator()),
+                          if (inlineLinks && courses != null)
+                            SliverToBoxAdapter(child: _links(courses)),
                         ],
                       ),
                     ),
-                  ),
-                  if (courses != null && !snapshot.hasError)
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      sliver: SliverList.separated(
-                        itemCount: courses.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) =>
-                            _courseCard(context, courses[index]),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        const Divider(height: 1),
-        SafeArea(
-          top: false,
-          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton.icon(
-            style: isLight
-                ? FilledButton.styleFrom(
-                    backgroundColor: AppColors.primaryPressed,
-                    foregroundColor: AppColors.bgWhite,
-                  )
-                : null,
-            onPressed: _openForm,
-            icon: const Icon(Icons.add),
-            label: const Text('Thêm môn học', textAlign: TextAlign.center),
-          ),
-        ),
-      ],
+                    if (!inlineLinks && courses != null) _links(courses),
+                  ],
+                );
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 
+  TextStyle? _heading(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return MediaQuery.textScalerOf(context).scale(16) > 20
+        ? text.titleSmall
+        : text.titleMedium;
+  }
+
   Widget _summary(BuildContext context, List<Course> courses) {
-    final plannedCredits = courses.fold<int>(
-      0,
-      (total, course) => total + course.credits,
-    );
-    final textTheme = Theme.of(context).textTheme;
+    final planned = courses.fold<int>(0, (sum, c) => sum + c.credits);
     final earned = summarizeGrades(courses).earnedCredits;
-    return PaperCard(
+    final theme = Theme.of(context);
+    Widget metric(String label, String value) => Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
         children: [
-          Text('Tín chỉ dự kiến', style: textTheme.titleMedium),
           Text(
-            '$plannedCredits tín chỉ',
-            style: textTheme.headlineSmall?.copyWith(
+            value,
+            style: _heading(context)?.copyWith(
               fontWeight: FontWeight.w700,
+              color: theme.colorScheme.primary,
             ),
           ),
           Text(
-            earned == null
-                ? 'Tín chỉ đã tích lũy: Chờ xác nhận ngưỡng đạt'
-                : 'Tín chỉ đã tích lũy: $earned',
-          ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final buttons = [
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => WeeklyTimetableScreen(
-                        userId: widget.userId,
-                        semester: widget.semester,
-                        courses: courses,
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(Icons.calendar_view_week_outlined),
-                  label: const Text(
-                    'Xem thời khóa biểu',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => SemesterExamsScreen(
-                        userId: widget.userId,
-                        semester: widget.semester,
-                        courses: courses,
-                      ),
-                    ),
-                  ),
-                  icon: const Icon(Icons.event_note_outlined),
-                  label: const Text('Lịch thi', textAlign: TextAlign.center),
-                ),
-              ];
-              return constraints.maxWidth >= 480
-                  ? Row(
-                      spacing: 8,
-                      children: [
-                        for (final button in buttons) Expanded(child: button),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 8,
-                      children: buttons,
-                    );
-            },
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
+    );
+    return PaperCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              metric('Tín chỉ dự kiến', '$planned tín chỉ'),
+              metric('Tín chỉ đã tích lũy', earned?.toString() ?? '—'),
+            ],
+          ),
+          if (earned == null)
+            Text('Chờ xác nhận ngưỡng đạt', style: theme.textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+
+  Widget _links(List<Course> courses) {
+    final buttons = [
+      TextButton.icon(
+        onPressed: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => WeeklyTimetableScreen(
+              userId: widget.userId,
+              semester: widget.semester,
+              courses: courses,
+            ),
+          ),
+        ),
+        icon: const Icon(Icons.calendar_view_week_outlined),
+        label: const Text('Xem thời khóa biểu', textAlign: TextAlign.center),
+      ),
+      TextButton.icon(
+        onPressed: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => SemesterExamsScreen(
+              userId: widget.userId,
+              semester: widget.semester,
+              courses: courses,
+            ),
+          ),
+        ),
+        icon: const Icon(Icons.event_note_outlined),
+        label: const Text('Lịch thi', textAlign: TextAlign.center),
+      ),
+    ];
+    return Row(
+      children: [for (final button in buttons) Expanded(child: button)],
     );
   }
 
@@ -231,7 +274,10 @@ class _SemesterCoursesState extends State<SemesterCourses> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 4,
         children: [
-          Text(course.name, style: theme.textTheme.titleMedium),
+          Text(
+            course.name,
+            style: _heading(context)?.copyWith(fontWeight: FontWeight.w700),
+          ),
           Text(
             '${course.code} · ${course.credits} tín chỉ',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -240,12 +286,13 @@ class _SemesterCoursesState extends State<SemesterCourses> {
           ),
           if (course.session case final session?)
             CourseSessionDetails(session: session, showWeekday: true),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: theme.colorScheme.onSurface,
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+              onPressed: () => _openSession(course),
+              label: const Text('Xếp lớp'),
             ),
-            onPressed: () => _openSession(course),
-            child: const Text('Xếp lớp'),
           ),
         ],
       ),
