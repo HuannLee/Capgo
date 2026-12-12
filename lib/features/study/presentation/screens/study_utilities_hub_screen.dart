@@ -119,6 +119,13 @@ class StudyUtilitiesHubScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           _UtilityTile(
+            icon: Icons.folder_open_outlined,
+            title: 'Tài liệu học tập',
+            subtitle: 'Nhập và tìm tài liệu trên thiết bị',
+            onTap: () => context.push('/utilities/documents'),
+          ),
+          const SizedBox(height: 10),
+          _UtilityTile(
             icon: Icons.document_scanner_outlined,
             title: 'Pomodoro, Flashcard, PDF & OCR AI',
             subtitle: 'Quét chữ trực tiếp trên thiết bị (Google ML Kit)',

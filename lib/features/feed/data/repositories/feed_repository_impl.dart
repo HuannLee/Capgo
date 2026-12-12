@@ -492,7 +492,14 @@ class FeedRepositoryImpl implements FeedRepository {
       if (await _isDemoUser()) {
         await _local.seedInitialFeedIfEmpty(_currentUserId);
       }
-      final results = await _local.searchLocal(query: query, filter: filter);
+      final owner = sl.isRegistered<AuthLocalDataSource>()
+          ? (await sl<AuthLocalDataSource>().getCachedUser())?.id
+          : null;
+      final results = await _local.searchLocal(
+        query: query,
+        filter: filter,
+        documentOwner: owner,
+      );
       return Right(results);
     } catch (e) {
       return Left(CacheFailure('Tìm kiếm thất bại: $e'));
