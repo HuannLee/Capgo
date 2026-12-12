@@ -328,7 +328,7 @@ void main() {
   });
 
   testWidgets(
-      '4. ChatRoomScreen hiện banner AI chưa đọc, mở Bottom Sheet Tóm tắt Offline và ghim vào nhóm',
+      '4. ChatRoomScreen hiện banner tin chưa đọc, mở sheet Tóm tắt gọn (bỏ label kỹ thuật/ghim) và giữ Lưu vào Lịch',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(430, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -392,10 +392,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Tóm tắt 3 tin chưa đọc bằng AI Offline'),
-      findsOneWidget,
-    );
+    expect(find.text('Tóm tắt 3 tin nhắn chưa đọc'), findsOneWidget);
 
     await tester.tap(find.text('Tóm tắt'));
     await tester.pump();
@@ -404,19 +401,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Tóm tắt hội thoại (AI Offline)'), findsOneWidget);
-    expect(find.text('100% Offline · Isolate'), findsOneWidget);
-    expect(find.textContaining('ms'), findsWidgets);
-    expect(find.textContaining('Độ tin cậy'), findsOneWidget);
+    expect(find.text('Tóm tắt cuộc trò chuyện'), findsOneWidget);
+    expect(find.text('TÓM TẮT'), findsOneWidget);
     expect(find.text('Lưu vào Lịch'), findsWidgets);
 
-    final pinBtn = find.text('Ghim vào nhóm');
-    await tester.ensureVisible(pinBtn);
-    await tester.tap(pinBtn);
-    await tester.pumpAndSettle();
-
-    expect(fakeRoom.lastPinnedSummary, isNotNull);
-    expect(fakeRoom.lastPinnedSummary, contains('Tóm tắt hội thoại'));
+    // Đảm bảo đã loại bỏ hoàn toàn các nhãn kỹ thuật và nút ghim/sao chép thừa
+    expect(find.text('100% Offline · Isolate'), findsNothing);
+    expect(find.textContaining('Độ tin cậy'), findsNothing);
+    expect(find.text('Sao chép'), findsNothing);
+    expect(find.text('Ghim vào nhóm'), findsNothing);
+    expect(find.textContaining('CHỈNH SỬA TRƯỚC KHI GHIM'), findsNothing);
   });
 
   testWidgets(

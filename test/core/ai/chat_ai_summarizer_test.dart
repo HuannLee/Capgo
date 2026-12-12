@@ -72,7 +72,9 @@ void main() {
     expect(res.confidence, inInclusiveRange(0.55, 0.96));
     expect(res.latencyMs, greaterThanOrEqualTo(0));
     expect(res.engineLabel, contains('Isolate'));
-    expect(res.toFormattedSummaryText(), contains('Ý chính'));
+    expect(res.summaryParagraph, isNotEmpty);
+    expect(res.summaryParagraph, isNot(startsWith('HuannLee:')));
+    expect(res.toFormattedSummaryText(), isNotEmpty);
   });
 
   test('2. summarizeAsync chạy thành công trên Background Isolate', () async {
@@ -136,5 +138,46 @@ void main() {
     ]);
     expect(scheduleReplies, hasLength(3));
     expect(scheduleReplies.any((r) => r.contains('giờ') || r.contains('lịch')), isTrue);
+  });
+
+  test('4. Tổng hợp đoạn văn tóm tắt tự nhiên cho hội thoại rủ hẹn cà phê (Minh & Huy)', () {
+    final now = DateTime(2026, 12, 12, 15, 0);
+    final res = ChatAiSummarizer.summarizeSync(
+      conversationTitle: 'Huy',
+      referenceNow: now,
+      messages: [
+        ChatMessageInput(
+          id: 'm1',
+          senderName: 'Minh',
+          content:
+              'Ê ông, tối nay rảnh không? Đi làm ly cà phê đi, tui có chuyện này muốn hỏi ý kiến ông chút.',
+          createdAt: now.subtract(const Duration(minutes: 6)),
+        ),
+        ChatMessageInput(
+          id: 'm2',
+          senderName: 'Huy',
+          content:
+              'Tối nay hả? Khoảng mấy giờ ông? Nay tui có hẹn ăn cơm với gia đình tầm 7 rưỡi, chắc phải 8 rưỡi hơn mới xong á.',
+          createdAt: now.subtract(const Duration(minutes: 4)),
+        ),
+        ChatMessageInput(
+          id: 'm3',
+          senderName: 'Minh',
+          content:
+              'Tầm 9 giờ cũng được, ngồi chém gió tới 10 rưỡi rồi về. Quán cũ ngay ngã tư nhé?',
+          createdAt: now.subtract(const Duration(minutes: 2)),
+        ),
+      ],
+    );
+
+    expect(res.summaryParagraph, contains('Minh'));
+    expect(res.summaryParagraph, contains('Huy'));
+    expect(res.summaryParagraph, contains('9 giờ'));
+    expect(res.summaryParagraph, contains('trao đổi'));
+    expect(res.summaryParagraph.toLowerCase(), contains('quán cũ ngay ngã tư'));
+    expect(res.summaryParagraph, isNot(contains('Minh: Ê ông')));
+    expect(res.schedules, isNotEmpty);
+    expect(res.schedules.last.suggestedStart.hour, 21);
+    expect(res.schedules.last.suggestedStart.minute, 0);
   });
 }

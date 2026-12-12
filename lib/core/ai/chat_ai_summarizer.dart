@@ -45,6 +45,7 @@ class ChatAiSummaryResult {
   final String conversationTitle;
   final int analyzedCount;
   final int unreadCount;
+  final String summaryParagraph;
   final List<String> keyPoints;
   final List<String> actionItems;
   final List<ExtractedChatSchedule> schedules;
@@ -60,6 +61,7 @@ class ChatAiSummaryResult {
     required this.conversationTitle,
     required this.analyzedCount,
     required this.unreadCount,
+    required this.summaryParagraph,
     required this.keyPoints,
     required this.actionItems,
     required this.schedules,
@@ -73,42 +75,17 @@ class ChatAiSummaryResult {
   });
 
   String toFormattedSummaryText() {
-    final buf = StringBuffer()
-      ..writeln('Tóm tắt hội thoại: $conversationTitle ($analyzedCount tin nhắn)');
-
-    if (keyPoints.isNotEmpty) {
-      buf.writeln('\n• Ý chính:');
-      for (final point in keyPoints) {
-        buf.writeln('  - $point');
-      }
-    }
-    if (actionItems.isNotEmpty) {
-      buf.writeln('\n• Việc cần làm / Quyết định:');
-      for (final action in actionItems) {
-        buf.writeln('  - $action');
-      }
-    }
-    if (schedules.isNotEmpty) {
-      buf.writeln('\n• Lịch hẹn / Deadline:');
-      for (final s in schedules) {
-        buf.writeln('  - ${s.title} (${s.timeLabel})');
-      }
-    }
-    if (sharedFiles.isNotEmpty || sharedImagesCount > 0) {
-      buf.writeln('\n• Tài liệu & Ảnh đã chia sẻ:');
-      if (sharedFiles.isNotEmpty) {
-        buf.writeln('  - Tài liệu: ${sharedFiles.join(', ')}');
-      }
-      if (sharedImagesCount > 0) {
-        buf.writeln('  - $sharedImagesCount ảnh');
-      }
+    if (schedules.isEmpty) return summaryParagraph;
+    final buf = StringBuffer(summaryParagraph)..writeln('\n');
+    for (final s in schedules) {
+      buf.writeln('• ${s.title} (${s.timeLabel})');
     }
     return buf.toString().trim();
   }
 }
 
-/// Engine NLP On-Device chạy 100% Offline trên Background Isolate (Tuần 11 - Edge AI).
-/// Kết hợp TF-IDF + Cosine Similarity + TextRank + Heuristic Regex Extraction.
+/// Engine NLP On-Device chạy 100% Offline trên Background Isolate.
+/// Kết hợp TF-IDF + Cosine Similarity + TextRank + tổng hợp câu tiếng Việt tự nhiên.
 class ChatAiSummarizer {
   static Future<ChatAiSummaryResult> summarizeAsync({
     required String conversationTitle,
@@ -131,6 +108,7 @@ class ChatAiSummarizer {
       conversationTitle: computed.conversationTitle,
       analyzedCount: computed.analyzedCount,
       unreadCount: computed.unreadCount,
+      summaryParagraph: computed.summaryParagraph,
       keyPoints: computed.keyPoints,
       actionItems: computed.actionItems,
       schedules: computed.schedules,
@@ -265,6 +243,8 @@ const Set<String> _viStopWords = {
   'bạn',
   'tớ',
   'tui',
+  'ông',
+  'ê',
   'mọi',
   'người',
   'cái',
@@ -386,6 +366,9 @@ const List<String> _priorityKeywords = [
   'nhớ',
   'thuyết trình',
   'bảo vệ',
+  'cà phê',
+  'trao đổi',
+  'quán',
 ];
 
 const List<String> _actionKeywords = [
@@ -409,7 +392,7 @@ const List<String> _actionKeywords = [
 
 final RegExp _tokenRegex = RegExp(r'[\p{L}\p{N}]+', unicode: true);
 final RegExp _timeRegex = RegExp(
-  r'(?:^|\s|lúc|trước|vào|từ)\s*(\d{1,2})\s*(?::|h|giờ)\s*(\d{2})?(?=\s|$|[,.!?])',
+  r'(?:^|\s|lúc|trước|vào|từ|tầm|khoảng|đến|tới)\s*(\d{1,2})\s*(?:(:|h|giờ)\s*(\d{2})?|(rưỡi))(?=\s|$|[,.!?])',
   caseSensitive: false,
 );
 final RegExp _dateRegex = RegExp(r'\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b');
@@ -457,6 +440,7 @@ ChatAiSummaryResult _runPipeline({
     );
   }
 
+  final pickedDocs = <_CandidateDoc>[];
   final keyPoints = <String>[];
   if (candidates.isNotEmpty) {
     final scores = _scoreWithTextRank(candidates);
@@ -481,9 +465,8 @@ ChatAiSummaryResult _runPipeline({
 
     for (final idx in picked) {
       final doc = candidates[idx];
-      final sender = doc.message.senderName.trim().isEmpty
-          ? 'Thành viên'
-          : doc.message.senderName.trim();
+      pickedDocs.add(doc);
+      final sender = _shortDisplayName(doc.message.senderName);
       final text = _truncate(doc.text, 145);
       keyPoints.add('$sender: $text');
     }
@@ -491,6 +474,15 @@ ChatAiSummaryResult _runPipeline({
 
   final actionItems = _extractActionItems(ordered);
   final schedules = _extractSchedules(ordered, referenceNow);
+  final summaryParagraph = _synthesizeSummaryParagraph(
+    conversationTitle: conversationTitle,
+    ordered: ordered,
+    pickedDocs: pickedDocs,
+    schedules: schedules,
+    sharedFiles: sharedFiles.toList(),
+    sharedImagesCount: sharedImagesCount,
+    referenceNow: referenceNow,
+  );
   final smartReplies = ChatAiSummarizer.generateSmartReplies(ordered);
 
   var confidence = 0.58;
@@ -500,8 +492,9 @@ ChatAiSummaryResult _runPipeline({
         schedules.length +
         sharedFiles.length;
     final ratio = signalCount / math.max(1, ordered.length);
-    confidence = (0.64 + math.min(0.22, ratio * 0.28) + (candidates.length >= 3 ? 0.07 : 0.0))
-        .clamp(0.55, 0.96);
+    confidence =
+        (0.64 + math.min(0.22, ratio * 0.28) + (candidates.length >= 3 ? 0.07 : 0.0))
+            .clamp(0.55, 0.96);
   }
 
   sw.stop();
@@ -510,6 +503,7 @@ ChatAiSummaryResult _runPipeline({
     conversationTitle: conversationTitle,
     analyzedCount: ordered.length,
     unreadCount: unreadCount,
+    summaryParagraph: summaryParagraph,
     keyPoints: keyPoints,
     actionItems: actionItems,
     schedules: schedules,
@@ -520,6 +514,236 @@ ChatAiSummaryResult _runPipeline({
     latencyMs: sw.elapsedMilliseconds,
     smartReplies: smartReplies,
   );
+}
+
+String _shortDisplayName(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return 'Thành viên';
+  final parts = trimmed.split(RegExp(r'\s+'));
+  if (parts.length <= 2) return trimmed;
+  return parts.last;
+}
+
+String _synthesizeSummaryParagraph({
+  required String conversationTitle,
+  required List<ChatMessageInput> ordered,
+  required List<_CandidateDoc> pickedDocs,
+  required List<ExtractedChatSchedule> schedules,
+  required List<String> sharedFiles,
+  required int sharedImagesCount,
+  required DateTime referenceNow,
+}) {
+  if (ordered.isEmpty || (pickedDocs.isEmpty && sharedFiles.isEmpty && sharedImagesCount == 0)) {
+    return 'Chưa có nội dung nổi bật trong đoạn hội thoại này.';
+  }
+
+  final participants = <String>[];
+  for (final m in ordered) {
+    final name = _shortDisplayName(m.senderName);
+    if (name.isNotEmpty && !participants.contains(name)) {
+      participants.add(name);
+    }
+  }
+
+  final allLower = ordered.map((m) => m.content.toLowerCase()).join(' ');
+  final location = _extractLocation(ordered);
+  final timePhrase = _formatNaturalTimePhrase(schedules, ordered, referenceNow);
+
+  final hasCoffeeOrSocial = (allLower.contains('cà phê') ||
+          allLower.contains('cafe') ||
+          allLower.contains('cf') ||
+          allLower.contains('trà sữa') ||
+          allLower.contains('chém gió') ||
+          allLower.contains('làm ly')) &&
+      !(allLower.contains('báo cáo') ||
+          allLower.contains('deadline') ||
+          allLower.contains('nộp bài'));
+
+  if (hasCoffeeOrSocial) {
+    final initiator = participants.isNotEmpty ? participants.first : 'Một thành viên';
+    final target = participants.length == 2
+        ? participants[1]
+        : (participants.length > 2 ? 'mọi người' : 'bạn');
+    final hasDiscussionReason = allLower.contains('có chuyện') ||
+        allLower.contains('hỏi ý kiến') ||
+        allLower.contains('trao đổi') ||
+        allLower.contains('bàn');
+
+    final buf = StringBuffer('$initiator rủ $target');
+    if (timePhrase != null) {
+      buf.write(' $timePhrase');
+    }
+    if (hasDiscussionReason) {
+      buf.write(' đi cà phê vì có chuyện cần trao đổi');
+    } else {
+      buf.write(' đi cà phê trò chuyện');
+    }
+    if (location != null) {
+      buf.write(', địa điểm tại $location');
+    }
+    buf.write('.');
+    return buf.toString();
+  }
+
+  // Hội thoại học tập / công việc nhóm / thông thường -> tổng hợp thành văn xuôi gián tiếp
+  final distilledClauses = <String>[];
+  for (final doc in pickedDocs) {
+    final sender = _shortDisplayName(doc.message.senderName);
+    final rewritten = _rewriteAsReportedClause(doc.text, sender);
+    if (rewritten.isEmpty) continue;
+    final duplicate = distilledClauses.any(
+      (c) => c.toLowerCase() == rewritten.toLowerCase(),
+    );
+    if (!duplicate) {
+      distilledClauses.add(rewritten);
+    }
+    if (distilledClauses.length >= 3) break;
+  }
+
+  final out = StringBuffer();
+  if (distilledClauses.isNotEmpty) {
+    out.write(distilledClauses.join('; '));
+    if (!out.toString().endsWith('.')) out.write('.');
+  } else {
+    final who = participants.isEmpty ? 'Các thành viên' : participants.join(', ');
+    out.write('$who đã trao đổi nhanh trong $conversationTitle.');
+  }
+
+  if (location != null && !out.toString().toLowerCase().contains(location.toLowerCase())) {
+    out.write(' Địa điểm tại $location.');
+  }
+
+  if (sharedFiles.isNotEmpty || sharedImagesCount > 0) {
+    final extras = <String>[];
+    if (sharedFiles.isNotEmpty) {
+      extras.add('tài liệu ${sharedFiles.join(', ')}');
+    }
+    if (sharedImagesCount > 0) {
+      extras.add('$sharedImagesCount ảnh');
+    }
+    out.write(' Ngoài ra có chia sẻ ${extras.join(' và ')}.');
+  }
+
+  return out.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+String _rewriteAsReportedClause(String raw, String sender) {
+  var text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+  // Loại bỏ lời chào mở đầu & câu hỏi rủ rê phụ
+  text = text.replaceFirst(
+    RegExp(
+      r'^(?:ê ông|ê|alo|chào|hi|hello|mọi người ơi|cả nhóm ơi)[,!?\s]*',
+      caseSensitive: false,
+    ),
+    '',
+  );
+  // Loại bỏ tiểu từ cuối câu
+  text = text.replaceFirst(
+    RegExp(r'[\s,]*(?:nhé|nha|nè|ạ|á|à|ha|hả|vậy|đó|chứ)[!?.]*$', caseSensitive: false),
+    '',
+  );
+  text = text.replaceAll(RegExp(r'[.!?]+$'), '').trim();
+  if (text.isEmpty) return '';
+
+  // Chuyển đại từ ngôi thứ nhất sang tên người gửi
+  final replacedFirstPerson = text.replaceAllMapped(
+    RegExp(r'\b(mình|tui|tớ)\b', caseSensitive: false),
+    (_) => sender,
+  );
+  final replacedPlural = replacedFirstPerson.replaceAllMapped(
+    RegExp(r'\b(cả nhóm|mọi người|tụi mình)\b', caseSensitive: false),
+    (m) => m.group(0)!.toLowerCase(),
+  );
+
+  final lower = replacedPlural.toLowerCase();
+  if (lower.startsWith(sender.toLowerCase()) ||
+      lower.startsWith('cả nhóm') ||
+      lower.startsWith('mọi người') ||
+      lower.startsWith('tụi mình')) {
+    return _capitalizeFirst(replacedPlural);
+  }
+  return '$sender ${_lowercaseFirst(replacedPlural)}';
+}
+
+String? _extractLocation(List<ChatMessageInput> ordered) {
+  final patterns = [
+    RegExp(
+      r'(?:địa điểm\s*(?:tại|ở)?|tại|ở)\s+([^,.!?\n]+)',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'\b(quán\s+[^,.!?\n]+)',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'\b(thư viện[^,.!?\n]*|phòng\s+[A-Z0-9]+|căn tin[^,.!?\n]*)',
+      caseSensitive: false,
+    ),
+  ];
+
+  String? best;
+  for (final m in ordered) {
+    final text = m.content.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (text.isEmpty) continue;
+    for (final p in patterns) {
+      final match = p.firstMatch(text);
+      if (match != null) {
+        var candidate = (match.group(1) ?? '').trim();
+        candidate = candidate.replaceFirst(
+          RegExp(r'\s+(?:để|cho|lúc|vào|tầm|khoảng)\b.*$', caseSensitive: false),
+          '',
+        );
+        candidate = candidate.replaceFirst(
+          RegExp(r'[\s,]*(?:nhé|nha|nè|ạ|á|chứ)[!?.]*$', caseSensitive: false),
+          '',
+        );
+        candidate = candidate.replaceAll(RegExp(r'[.!?,]+$'), '').trim();
+        if (candidate.length >= 4 && candidate.length <= 55) {
+          best = candidate;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+String? _formatNaturalTimePhrase(
+  List<ExtractedChatSchedule> schedules,
+  List<ChatMessageInput> ordered,
+  DateTime referenceNow,
+) {
+  if (schedules.isEmpty) return null;
+  final s = schedules.last;
+  final dt = s.suggestedStart;
+  final sameDay = dt.year == referenceNow.year &&
+      dt.month == referenceNow.month &&
+      dt.day == referenceNow.day;
+
+  final hour12 = dt.hour > 12 ? dt.hour - 12 : dt.hour;
+  final minPart = dt.minute == 0
+      ? 'giờ'
+      : (dt.minute == 30 ? 'rưỡi' : ':${dt.minute.toString().padLeft(2, '0')}');
+
+  final timeStr = dt.hour >= 18
+      ? 'tối${sameDay ? ' nay' : ''} $hour12 $minPart'.replaceAll(' :', ':')
+      : (dt.hour >= 13
+          ? 'chiều${sameDay ? ' nay' : ''} $hour12 $minPart'.replaceAll(' :', ':')
+          : 'lúc ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}');
+
+  if (sameDay) return timeStr;
+  final dd = dt.day.toString().padLeft(2, '0');
+  final mo = dt.month.toString().padLeft(2, '0');
+  return '$timeStr ngày $dd/$mo';
+}
+
+String _capitalizeFirst(String s) {
+  if (s.isEmpty) return s;
+  return s[0].toUpperCase() + s.substring(1);
+}
+
+String _lowercaseFirst(String s) {
+  if (s.isEmpty) return s;
+  return s[0].toLowerCase() + s.substring(1);
 }
 
 String _buildCandidateText(ChatMessageInput m) {
@@ -677,8 +901,8 @@ List<String> _extractActionItems(List<ChatMessageInput> ordered) {
       if (!_hasActionOrDecisionCue(lower)) continue;
       final normalizedKey = lower.replaceAll(RegExp(r'\s+'), ' ');
       if (seen.add(normalizedKey)) {
-        final sender = m.senderName.trim();
-        final entry = sender.isEmpty ? s : '$sender: ${_truncate(s, 110)}';
+        final sender = _shortDisplayName(m.senderName);
+        final entry = '$sender: ${_truncate(s, 110)}';
         actions.add(entry);
         if (actions.length >= 4) return actions;
       }
@@ -694,16 +918,32 @@ List<ExtractedChatSchedule> _extractSchedules(
   final results = <ExtractedChatSchedule>[];
   final seenKeys = <String>{};
 
+  final allLower = ordered.map((m) => m.content.toLowerCase()).join(' ');
+  final conversationEvening = allLower.contains('tối');
+  final conversationAfternoon = allLower.contains('chiều');
+  final conversationToday = allLower.contains('hôm nay') || allLower.contains('tối nay');
+
   for (final m in ordered) {
     if (m.messageType == 'system') continue;
     final text = m.content.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (text.isEmpty) continue;
     final lower = text.toLowerCase();
 
+    // Bỏ qua câu nêu lý do bận cá nhân (ví dụ: "ăn cơm với gia đình... mới xong")
+    final isPersonalBusyNote =
+        (lower.contains('mới xong') || lower.contains('đang bận') || lower.contains('ăn cơm')) &&
+            !lower.contains('họp') &&
+            !lower.contains('nộp') &&
+            !lower.contains('cũng được');
+    if (isPersonalBusyNote) continue;
+
     final timeMatch = _timeRegex.firstMatch(lower);
     final dateMatch = _dateRegex.firstMatch(lower);
     final relWeekday = _parseVietnameseWeekday(lower);
-    final relDayOffset = _parseRelativeDayOffset(lower);
+    final relDayOffset = _parseRelativeDayOffset(lower) ??
+        (conversationToday && timeMatch != null && dateMatch == null && relWeekday == null
+            ? 0
+            : null);
 
     final hasExplicitTime = timeMatch != null;
     final hasExplicitDate =
@@ -718,7 +958,8 @@ List<ExtractedChatSchedule> _extractSchedules(
     var minute = 0;
     if (timeMatch != null) {
       final parsedHour = int.tryParse(timeMatch.group(1) ?? '');
-      final parsedMin = int.tryParse(timeMatch.group(2) ?? '0') ?? 0;
+      final isRuoi = timeMatch.group(4) != null;
+      final parsedMin = isRuoi ? 30 : (int.tryParse(timeMatch.group(3) ?? '0') ?? 0);
       if (parsedHour != null &&
           parsedHour >= 0 &&
           parsedHour <= 23 &&
@@ -726,6 +967,17 @@ List<ExtractedChatSchedule> _extractSchedules(
           parsedMin <= 59) {
         hour = parsedHour;
         minute = parsedMin;
+        final isEveningCtx =
+            lower.contains('tối') || (conversationEvening && !lower.contains('sáng'));
+        final isAfternoonCtx =
+            lower.contains('chiều') || (conversationAfternoon && !lower.contains('sáng'));
+        if (hour >= 1 && hour <= 11 && !lower.contains('sáng')) {
+          if (isEveningCtx && hour >= 6) {
+            hour += 12;
+          } else if (isAfternoonCtx && hour <= 6) {
+            hour += 12;
+          }
+        }
       }
     }
 
@@ -765,7 +1017,7 @@ List<ExtractedChatSchedule> _extractSchedules(
         hour,
         minute,
       );
-      if (candidateToday.isBefore(referenceNow)) {
+      if (candidateToday.isBefore(referenceNow) && !conversationToday) {
         date = date.add(const Duration(days: 1));
       }
     }
@@ -783,7 +1035,7 @@ List<ExtractedChatSchedule> _extractSchedules(
     final mo = suggestedStart.month.toString().padLeft(2, '0');
     final timeLabel = '$hh:$mm · $dd/$mo/${suggestedStart.year}';
 
-    final title = _deriveScheduleTitle(text);
+    final title = _deriveScheduleTitle(text, allLower);
     final dedupKey = '${suggestedStart.toIso8601String()}:$title';
     if (seenKeys.add(dedupKey)) {
       results.add(
@@ -791,9 +1043,7 @@ List<ExtractedChatSchedule> _extractSchedules(
           title: title,
           timeLabel: timeLabel,
           suggestedStart: suggestedStart,
-          sourceSender: m.senderName.trim().isEmpty
-              ? 'Thành viên'
-              : m.senderName.trim(),
+          sourceSender: _shortDisplayName(m.senderName),
           sourceExcerpt: _truncate(text, 90),
         ),
       );
@@ -805,7 +1055,7 @@ List<ExtractedChatSchedule> _extractSchedules(
 }
 
 int? _parseRelativeDayOffset(String lower) {
-  if (lower.contains('hôm nay')) return 0;
+  if (lower.contains('hôm nay') || lower.contains('tối nay')) return 0;
   if (lower.contains('ngày mai') || RegExp(r'\bmai\b').hasMatch(lower)) {
     return 1;
   }
@@ -840,7 +1090,7 @@ int? _parseVietnameseWeekday(String lower) {
   return null;
 }
 
-String _deriveScheduleTitle(String text) {
+String _deriveScheduleTitle(String text, String conversationLower) {
   final lower = text.toLowerCase();
   if (lower.contains('nộp') || lower.contains('deadline') || lower.contains('hạn')) {
     return _truncate('Deadline: $text', 48);
@@ -850,6 +1100,9 @@ String _deriveScheduleTitle(String text) {
   }
   if (lower.contains('thi') || lower.contains('kiểm tra')) {
     return _truncate('Lịch thi / Kiểm tra: $text', 48);
+  }
+  if (conversationLower.contains('cà phê') || conversationLower.contains('cafe')) {
+    return _truncate('Hẹn gặp cà phê: $text', 48);
   }
   return _truncate(text, 48);
 }
@@ -863,6 +1116,7 @@ bool _hasScheduleCue(String lower) {
       lower.contains('lịch') ||
       lower.contains('ngày mai') ||
       lower.contains('hôm nay') ||
+      lower.contains('tối nay') ||
       lower.contains('thứ ') ||
       lower.contains('chủ nhật') ||
       _timeRegex.hasMatch(lower);

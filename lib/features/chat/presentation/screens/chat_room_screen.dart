@@ -237,21 +237,6 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
         allMessages: mapped,
         initialUnreadCount: state.initialUnreadCount,
         preferUnread: preferUnread,
-        onPinSummary: (summaryText) async {
-          await ref
-              .read(chatRoomControllerProvider(widget.conversationId).notifier)
-              .sendAndPinSummary(
-                senderId: currentUserId,
-                senderName: user?.fullName ?? 'Nguyễn An',
-                summaryText: summaryText,
-              );
-          _scrollToBottom();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Đã gửi và ghim tóm tắt lên nhóm')),
-            );
-          }
-        },
         onSaveSchedule: (schedule, editedTitle, start) async {
           if (currentUserId.isEmpty || !sl.isRegistered<AppDatabase>()) {
             if (mounted) {
@@ -594,8 +579,8 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                   ),
                   _ToolGridBtn(
                     icon: Icons.auto_awesome_rounded,
-                    title: 'Tóm tắt AI',
-                    subtitle: 'Tóm tắt offline bằng Isolate',
+                    title: 'Tóm tắt hội thoại',
+                    subtitle: 'Tóm tắt nhanh nội dung nhóm',
                     surface: surface,
                     borderColor: borderColor,
                     iconBg: isDark
@@ -752,7 +737,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
         ),
         actions: [
           _HeaderRoomButton(
-            tooltip: 'Tóm tắt AI Offline',
+            tooltip: 'Tóm tắt cuộc trò chuyện',
             icon: Icons.auto_awesome_rounded,
             surface: surface,
             borderColor: borderColor,
@@ -900,7 +885,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                       const SizedBox(width: 9),
                       Expanded(
                         child: Text(
-                          'Tóm tắt ${state.initialUnreadCount} tin chưa đọc bằng AI Offline',
+                          'Tóm tắt ${state.initialUnreadCount} tin nhắn chưa đọc',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1412,8 +1397,8 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
             if (m.mediaUrls.isNotEmpty)
               ListTile(
                 leading: Icon(Icons.document_scanner_outlined, color: primary),
-                title: const Text('Quét chữ từ ảnh (ML Kit Offline)'),
-                subtitle: const Text('Nhận diện văn bản trực tiếp trên thiết bị'),
+                title: const Text('Quét chữ từ ảnh'),
+                subtitle: const Text('Nhận diện văn bản trực tiếp từ ảnh'),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _scanImageMessageWithMlKit(m);
