@@ -1,0 +1,140 @@
+import 'package:capgo/core/ai/chat_ai_summarizer.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('1. summarizeSync chọn ý chính quyết định/deadline thay vì câu tán gẫu', () {
+    final now = DateTime(2026, 12, 12, 10, 0);
+    final messages = [
+      ChatMessageInput(
+        id: '1',
+        senderName: 'Duy',
+        content: 'ok',
+        createdAt: now.subtract(const Duration(minutes: 30)),
+      ),
+      ChatMessageInput(
+        id: '2',
+        senderName: 'Linh',
+        content: 'haha',
+        createdAt: now.subtract(const Duration(minutes: 25)),
+      ),
+      ChatMessageInput(
+        id: '3',
+        senderName: 'HuannLee',
+        content:
+            'Cả nhóm chốt giao diện Paper & Coffee và nộp báo cáo trước 23:59 ngày 14/12 nhé.',
+        isPinned: true,
+        createdAt: now.subtract(const Duration(minutes: 20)),
+      ),
+      ChatMessageInput(
+        id: '4',
+        senderName: 'Quang Duy',
+        content: 'Chiều thứ Sáu lúc 14:00 mình họp nhóm ở thư viện VKU để test app.',
+        createdAt: now.subtract(const Duration(minutes: 10)),
+      ),
+      ChatMessageInput(
+        id: '5',
+        senderName: 'Minh Khoa',
+        content: 'Mình gửi slide bảo vệ mới nhất nha.',
+        messageType: 'file',
+        fileName: 'BaoCao_CapGo_Final.pdf',
+        createdAt: now.subtract(const Duration(minutes: 5)),
+      ),
+      ChatMessageInput(
+        id: '6',
+        senderName: 'Linh',
+        content: 'Ảnh chụp bảng phân công',
+        messageType: 'image',
+        mediaCount: 2,
+        createdAt: now.subtract(const Duration(minutes: 2)),
+      ),
+    ];
+
+    final res = ChatAiSummarizer.summarizeSync(
+      conversationTitle: 'Nhóm Cross-Platform VKU',
+      messages: messages,
+      unreadCount: 4,
+      referenceNow: now,
+    );
+
+    expect(res.analyzedCount, 6);
+    expect(res.unreadCount, 4);
+    expect(res.keyPoints.join('\n'), isNot(contains(': ok')));
+    expect(res.keyPoints.join('\n'), isNot(contains(': haha')));
+    expect(res.keyPoints.any((k) => k.contains('Paper & Coffee') || k.contains('14/12')), isTrue);
+    expect(res.actionItems, isNotEmpty);
+    expect(res.schedules.length, greaterThanOrEqualTo(2));
+    expect(res.schedules.first.suggestedStart.hour, 23);
+    expect(res.schedules.first.suggestedStart.minute, 59);
+    expect(res.schedules.first.suggestedStart.day, 14);
+    expect(res.schedules.first.suggestedStart.month, 12);
+    expect(res.sharedFiles, contains('BaoCao_CapGo_Final.pdf'));
+    expect(res.sharedImagesCount, 2);
+    expect(res.confidence, inInclusiveRange(0.55, 0.96));
+    expect(res.latencyMs, greaterThanOrEqualTo(0));
+    expect(res.engineLabel, contains('Isolate'));
+    expect(res.toFormattedSummaryText(), contains('Ý chính'));
+  });
+
+  test('2. summarizeAsync chạy thành công trên Background Isolate', () async {
+    final now = DateTime(2026, 12, 12, 14, 0);
+    final res = await ChatAiSummarizer.summarizeAsync(
+      conversationTitle: 'Nhóm Đồ án',
+      messages: [
+        ChatMessageInput(
+          id: 'a1',
+          senderName: 'Tuấn',
+          content: 'Ngày mai 08:30 họp nhóm kiểm tra phần On-Device AI nhé.',
+          createdAt: now,
+        ),
+        ChatMessageInput(
+          id: 'a2',
+          senderName: 'An',
+          content: 'Mình phụ trách viết unit test và benchmark latency.',
+          createdAt: now.add(const Duration(minutes: 2)),
+        ),
+      ],
+      unreadCount: 2,
+      referenceNow: now,
+    );
+
+    expect(res.keyPoints, isNotEmpty);
+    expect(res.schedules, isNotEmpty);
+    expect(res.schedules.first.suggestedStart.day, 13);
+    expect(res.schedules.first.suggestedStart.hour, 8);
+    expect(res.schedules.first.suggestedStart.minute, 30);
+    expect(res.latencyMs, greaterThanOrEqualTo(0));
+  });
+
+  test('3. generateSmartReplies trả về đúng 3 gợi ý theo ngữ cảnh & xử lý danh sách rỗng', () {
+    final emptyRes = ChatAiSummarizer.summarizeSync(
+      conversationTitle: 'Trống',
+      messages: const [],
+    );
+    expect(emptyRes.keyPoints, isEmpty);
+    expect(emptyRes.smartReplies, hasLength(3));
+
+    final fileReplies = ChatAiSummarizer.generateSmartReplies([
+      ChatMessageInput(
+        id: 'f1',
+        senderName: 'Duy',
+        content: 'Đã chia sẻ tài liệu.',
+        messageType: 'file',
+        fileName: 'Slide.pdf',
+        createdAt: DateTime(2026, 12, 12),
+      ),
+    ]);
+    expect(fileReplies, hasLength(3));
+    expect(fileReplies.any((r) => r.contains('file') || r.contains('tải')), isTrue);
+
+    final scheduleReplies = ChatAiSummarizer.generateSmartReplies([
+      ChatMessageInput(
+        id: 's1',
+        senderName: 'Linh',
+        content: '15:00 chiều nay họp nhóm ở phòng A204 nhé?',
+        createdAt: DateTime(2026, 12, 12),
+      ),
+    ]);
+    expect(scheduleReplies, hasLength(3));
+    expect(scheduleReplies.any((r) => r.contains('giờ') || r.contains('lịch')), isTrue);
+  });
+}

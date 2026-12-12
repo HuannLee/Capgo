@@ -92,11 +92,13 @@ class ChatRoomState {
   final bool isLoading;
   final ConversationEntity? conversation;
   final List<ChatMessageEntity> messages;
+  final int initialUnreadCount;
 
   const ChatRoomState({
     this.isLoading = false,
     this.conversation,
     this.messages = const [],
+    this.initialUnreadCount = 0,
   });
 
   List<ChatMessageEntity> get pinnedMessages =>
@@ -106,11 +108,13 @@ class ChatRoomState {
     bool? isLoading,
     ConversationEntity? conversation,
     List<ChatMessageEntity>? messages,
+    int? initialUnreadCount,
   }) {
     return ChatRoomState(
       isLoading: isLoading ?? this.isLoading,
       conversation: conversation ?? this.conversation,
       messages: messages ?? this.messages,
+      initialUnreadCount: initialUnreadCount ?? this.initialUnreadCount,
     );
   }
 }
@@ -128,13 +132,22 @@ class ChatRoomController extends FamilyNotifier<ChatRoomState, String> {
       return;
     }
     state = state.copyWith(isLoading: true);
-    await sl<ManageMessagesUseCase>().markRead(arg);
     final convRes = await sl<ManageGroupUseCase>().getGroup(arg);
+    final conv = convRes.fold((_) => null, (c) => c);
+    final unreadBeforeRead = conv?.unreadCount ?? 0;
+
+    await sl<ManageMessagesUseCase>().markRead(arg);
     final msgRes = await sl<ManageMessagesUseCase>().getMessages(arg);
 
-    final conv = convRes.fold((_) => null, (c) => c);
     final msgs = msgRes.fold((_) => <ChatMessageEntity>[], (m) => m);
-    state = state.copyWith(isLoading: false, conversation: conv, messages: msgs);
+    state = state.copyWith(
+      isLoading: false,
+      conversation: conv,
+      messages: msgs,
+      initialUnreadCount: state.initialUnreadCount > 0
+          ? state.initialUnreadCount
+          : unreadBeforeRead,
+    );
     ref.read(conversationsControllerProvider.notifier).load();
   }
 
@@ -186,6 +199,34 @@ class ChatRoomController extends FamilyNotifier<ChatRoomState, String> {
         ],
       );
     });
+  }
+
+  Future<ChatMessageEntity?> sendAndPinSummary({
+    required String senderId,
+    required String senderName,
+    required String summaryText,
+  }) async {
+    if (!sl.isRegistered<SendMessageUseCase>() ||
+        !sl.isRegistered<ManageMessagesUseCase>()) {
+      return null;
+    }
+    final sendRes = await sl<SendMessageUseCase>()(
+      conversationId: arg,
+      senderId: senderId,
+      senderName: senderName,
+      content: summaryText,
+    );
+    final created = sendRes.fold((_) => null, (m) => m);
+    if (created == null) return null;
+
+    final pinRes = await sl<ManageMessagesUseCase>().togglePin(
+      created.id,
+      category: 'decision',
+    );
+    final pinnedMsg = pinRes.fold((_) => created, (u) => u);
+    state = state.copyWith(messages: [...state.messages, pinnedMsg]);
+    ref.read(conversationsControllerProvider.notifier).load();
+    return pinnedMsg;
   }
 }
 
