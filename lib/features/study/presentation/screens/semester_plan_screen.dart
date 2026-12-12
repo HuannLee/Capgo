@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/semester.dart';
 import '../../domain/usecases/semester_usecases.dart';
@@ -96,14 +97,42 @@ class _SemesterListState extends State<_SemesterList> {
           key: ValueKey(selected.id),
           userId: widget.userId,
           semester: selected,
-          header: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Học kỳ đang chọn',
+          header: PaperCard(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Học kỳ đang chọn',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+                    Flexible(
+                      child:
+                          MediaQuery.textScalerOf(context).scale(14) > 18 &&
+                              MediaQuery.sizeOf(context).width < 400
+                          ? IconButton(
+                              tooltip: 'Tạo học kỳ',
+                              onPressed: _openForm,
+                              icon: const Icon(Icons.add),
+                            )
+                          : TextButton.icon(
+                              onPressed: _openForm,
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Tạo học kỳ'),
+                            ),
+                    ),
+                  ],
                 ),
-                child: DropdownButtonHideUnderline(
+                DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
                     itemHeight: null,
@@ -115,7 +144,10 @@ class _SemesterListState extends State<_SemesterList> {
                           message: semester.name,
                           child: _SemesterLabel(
                             semester: semester,
-                            maxLines: 2,
+                            maxLines:
+                                MediaQuery.textScalerOf(context).scale(16) > 20
+                                ? 1
+                                : 2,
                           ),
                         ),
                     ],
@@ -129,19 +161,8 @@ class _SemesterListState extends State<_SemesterList> {
                     onChanged: (id) => setState(() => _selectedSemesterId = id),
                   ),
                 ),
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  onPressed: _openForm,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Tạo học kỳ'),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -170,9 +191,9 @@ class _SemesterLabel extends StatelessWidget {
             overflow: maxLines == null
                 ? TextOverflow.clip
                 : TextOverflow.ellipsis,
-            style: textTheme.titleMedium,
+            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          Text(semester.academicYear, style: textTheme.bodyMedium),
+          Text(semester.academicYear, style: textTheme.bodySmall),
         ],
       ),
     );
