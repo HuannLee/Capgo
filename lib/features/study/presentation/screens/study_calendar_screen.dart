@@ -6,6 +6,7 @@ import 'package:fpdart/fpdart.dart' show Either, Left, Unit;
 import 'package:intl/intl.dart';
 
 import '../../../../core/errors/failures.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/local_schedule_reminder_notifications.dart';
@@ -20,6 +21,7 @@ final scheduleRemindersProvider = Provider<ScheduleReminders>(
 );
 
 final _dateTimeFormat = DateFormat('dd/MM/yyyy HH:mm');
+final _timeFormat = DateFormat('HH:mm');
 final _dateFormat = DateFormat('dd/MM/yyyy');
 final _monthFormat = DateFormat('MM/yyyy');
 const _weekdays = [
@@ -205,6 +207,15 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
   ) {
     final event = occurrence.event;
     final end = occurrence.end;
+    final start = occurrence.start;
+    final range = end == null
+        ? _timeFormat.format(start)
+        : DateUtils.isSameDay(start, end)
+        ? '${_timeFormat.format(start)} – ${_timeFormat.format(end)}'
+        : '${_dateTimeFormat.format(start)} – ${_dateTimeFormat.format(end)}';
+    final accent =
+        scheduleEventColor(event.metadata.colorHex) ??
+        Theme.of(context).colorScheme.primary;
     return PaperCard(
       key: ValueKey((event.id, occurrence.dayOffset)),
       padding: EdgeInsets.zero,
@@ -220,15 +231,25 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
             ),
           ),
         ),
-        leading: Icon(
-          scheduleEventIcon(event.metadata.iconName),
-          color: scheduleEventColor(event.metadata.colorHex),
+        leading: CircleAvatar(
+          backgroundColor: accent.withValues(alpha: .13),
+          child: Icon(
+            scheduleEventIcon(event.metadata.iconName),
+            color: accent,
+          ),
         ),
         trailing: const Icon(Icons.chevron_right),
-        title: Text(event.title),
+        title: Text(
+          event.title,
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
         subtitle: Text(
-          'Bắt đầu: ${_dateTimeFormat.format(occurrence.start)}\n'
-          'Kết thúc: ${end == null ? 'Chưa có' : _dateTimeFormat.format(end)}',
+          range,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
         ),
       ),
     );
@@ -250,7 +271,9 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
             children: [
               Text(
                 '${_weekdays[index]}, ${_dateFormat.format(day)}',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
               if (dayEvents.isEmpty) const Text('Không có sự kiện'),
               for (final occurrence in dayEvents)
@@ -306,9 +329,13 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
               _selectedDay = day;
               _view = _CalendarView.day;
             }),
-            child: Ink(
+            child: Container(
               decoration: BoxDecoration(
-                color: selected ? colors.primaryContainer : null,
+                color: selected
+                    ? colors.primary
+                    : hasEvents
+                    ? colors.primary.withValues(alpha: .09)
+                    : null,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: ExcludeSemantics(
@@ -318,7 +345,10 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
                     Text(
                       '$number',
                       style: TextStyle(
-                        color: selected ? colors.onPrimaryContainer : null,
+                        fontWeight: selected || hasEvents
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                        color: selected ? colors.onPrimary : null,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -326,9 +356,7 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
                       Icon(
                         Icons.circle,
                         size: 6,
-                        color: selected
-                            ? colors.onPrimaryContainer
-                            : colors.primary,
+                        color: selected ? colors.onPrimary : colors.primary,
                       )
                     else
                       const SizedBox(height: 6),
@@ -349,7 +377,16 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
     );
     if (userId == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Lịch học & Thời khóa biểu')),
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? AppColors.darkBgMain
+            : AppColors.bgSoft,
+        appBar: AppBar(
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? AppColors.darkBgMain
+              : AppColors.bgSoft,
+          centerTitle: true,
+          title: const Text('Lịch học & Thời khóa biểu'),
+        ),
         body: const Center(child: Text('Vui lòng đăng nhập để xem lịch học.')),
       );
     }
@@ -370,44 +407,73 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Lịch học & Thời khóa biểu')),
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? AppColors.darkBgMain
+          : AppColors.bgSoft,
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? AppColors.darkBgMain
+            : AppColors.bgSoft,
+        centerTitle: true,
+        title: const Text('Lịch học & Thời khóa biểu'),
+      ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Column(
-              children: [
-                SegmentedButton<_CalendarView>(
-                  segments: [
-                    for (final view in _CalendarView.values)
-                      ButtonSegment(value: view, label: Text(view.label)),
-                  ],
-                  selected: {_view},
-                  onSelectionChanged: (selection) =>
-                      setState(() => _view = selection.single),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  periodLabel,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge,
-                  semanticsLabel: '${_view.label} $periodLabel',
-                ),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 16,
-                  children: [
-                    TextButton(
-                      onPressed: () => _movePeriod(-1),
-                      child: Text('${_view.label} trước'),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: PaperCard(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Column(
+                children: [
+                  SegmentedButton<_CalendarView>(
+                    expandedInsets: EdgeInsets.zero,
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      selectedBackgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primary,
+                      selectedForegroundColor: Theme.of(
+                        context,
+                      ).colorScheme.onPrimary,
+                      textStyle: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
-                    TextButton(
-                      onPressed: () => _movePeriod(1),
-                      child: Text('${_view.label} sau'),
+                    segments: [
+                      for (final view in _CalendarView.values)
+                        ButtonSegment(value: view, label: Text(view.label)),
+                    ],
+                    selected: {_view},
+                    onSelectionChanged: (selection) =>
+                        setState(() => _view = selection.single),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    periodLabel,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                  ],
-                ),
-              ],
+                    semanticsLabel: '${_view.label} $periodLabel',
+                  ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 16,
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: () => _movePeriod(-1),
+                        label: Text('${_view.label} trước'),
+                      ),
+                      TextButton.icon(
+                        iconAlignment: IconAlignment.end,
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: () => _movePeriod(1),
+                        label: Text('${_view.label} sau'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -436,7 +502,7 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
                         );
                       }
                       return ListView.separated(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                         itemCount: dayEvents.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) =>
@@ -449,6 +515,8 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Theme.of(context).colorScheme.onPrimary,
         onPressed: () async {
           final addEvent = AddScheduleEvent(
             ref.read(scheduleRepositoryProvider),
@@ -717,7 +785,14 @@ class _EventFormState extends State<_EventForm> {
         if (!didPop && _showSchedule && !_saving) _previousStep();
       },
       child: Scaffold(
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? AppColors.darkBgMain
+            : AppColors.bgSoft,
         appBar: AppBar(
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? AppColors.darkBgMain
+              : AppColors.bgSoft,
+          centerTitle: true,
           title: Text(
             widget.initialEvent == null ? 'Thêm sự kiện' : 'Sửa sự kiện',
           ),
@@ -731,82 +806,106 @@ class _EventFormState extends State<_EventForm> {
                 _showSchedule
                     ? 'Bước 2/2 · Ngày giờ và lời nhắc'
                     : 'Bước 1/2 · Thông tin sự kiện',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
             ],
-            if (!_showSchedule) ..._metadataFields(),
+            if (!_showSchedule)
+              PaperCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _metadataFields(),
+                ),
+              ),
             if (!isAdding || _showSchedule) ...[
               const SizedBox(height: 12),
-              DropdownButtonFormField<ScheduleRepeat>(
-                initialValue: _repeat,
-                decoration: const InputDecoration(labelText: 'Lặp lại'),
-                items: [
-                  for (final repeat in ScheduleRepeat.values)
-                    DropdownMenuItem(value: repeat, child: Text(repeat.label)),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (repeat) {
-                        if (repeat != null) setState(() => _repeat = repeat);
-                      },
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<ScheduleReminder>(
-                initialValue: _reminder,
-                decoration: const InputDecoration(labelText: 'Nhắc trước'),
-                items: [
-                  for (final reminder in ScheduleReminder.values)
-                    DropdownMenuItem(
-                      value: reminder,
-                      child: Text(reminder.label),
+              PaperCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DropdownButtonFormField<ScheduleRepeat>(
+                      isExpanded: true,
+                      initialValue: _repeat,
+                      decoration: const InputDecoration(labelText: 'Lặp lại'),
+                      items: [
+                        for (final repeat in ScheduleRepeat.values)
+                          DropdownMenuItem(
+                            value: repeat,
+                            child: Text(repeat.label),
+                          ),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (repeat) {
+                              if (repeat != null) {
+                                setState(() => _repeat = repeat);
+                              }
+                            },
                     ),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (reminder) {
-                        if (reminder != null) {
-                          setState(() => _reminder = reminder);
-                        }
-                      },
-              ),
-              if ((widget.initialEvent?.repeat ?? ScheduleRepeat.none) !=
-                  ScheduleRepeat.none)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Text(
-                    'Thay đổi áp dụng cho cả chuỗi. Form hiển thị ngày giờ của sự kiện gốc.',
-                  ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<ScheduleReminder>(
+                      isExpanded: true,
+                      initialValue: _reminder,
+                      decoration: const InputDecoration(
+                        labelText: 'Nhắc trước',
+                      ),
+                      items: [
+                        for (final reminder in ScheduleReminder.values)
+                          DropdownMenuItem(
+                            value: reminder,
+                            child: Text(reminder.label),
+                          ),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (reminder) {
+                              if (reminder != null) {
+                                setState(() => _reminder = reminder);
+                              }
+                            },
+                    ),
+                    if ((widget.initialEvent?.repeat ?? ScheduleRepeat.none) !=
+                        ScheduleRepeat.none)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Text(
+                          'Thay đổi áp dụng cho cả chuỗi. Form hiển thị ngày giờ của sự kiện gốc.',
+                        ),
+                      ),
+                    ListTile(
+                      title: const Text('Bắt đầu'),
+                      subtitle: Text(_dateTimeFormat.format(_start)),
+                      trailing: const Icon(Icons.edit_calendar_outlined),
+                      onTap: _saving
+                          ? null
+                          : () async {
+                              final value = await _pickDateTime(_start);
+                              if (mounted && value != null) {
+                                setState(() => _start = value);
+                              }
+                            },
+                    ),
+                    ListTile(
+                      title: const Text('Kết thúc'),
+                      subtitle: Text(
+                        end == null ? 'Chưa có' : _dateTimeFormat.format(end),
+                      ),
+                      trailing: const Icon(Icons.edit_calendar_outlined),
+                      onTap: _saving
+                          ? null
+                          : () async {
+                              final value = await _pickDateTime(
+                                end ?? _start.add(const Duration(hours: 1)),
+                              );
+                              if (mounted && value != null) {
+                                setState(() => _end = value);
+                              }
+                            },
+                    ),
+                  ],
                 ),
-              ListTile(
-                title: const Text('Bắt đầu'),
-                subtitle: Text(_dateTimeFormat.format(_start)),
-                trailing: const Icon(Icons.edit_calendar_outlined),
-                onTap: _saving
-                    ? null
-                    : () async {
-                        final value = await _pickDateTime(_start);
-                        if (mounted && value != null) {
-                          setState(() => _start = value);
-                        }
-                      },
-              ),
-              ListTile(
-                title: const Text('Kết thúc'),
-                subtitle: Text(
-                  end == null ? 'Chưa có' : _dateTimeFormat.format(end),
-                ),
-                trailing: const Icon(Icons.edit_calendar_outlined),
-                onTap: _saving
-                    ? null
-                    : () async {
-                        final value = await _pickDateTime(
-                          end ?? _start.add(const Duration(hours: 1)),
-                        );
-                        if (mounted && value != null) {
-                          setState(() => _end = value);
-                        }
-                      },
               ),
             ],
           ],
