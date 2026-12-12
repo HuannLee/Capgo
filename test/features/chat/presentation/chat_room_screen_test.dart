@@ -411,6 +411,20 @@ void main() {
     expect(find.text('Sao chép'), findsNothing);
     expect(find.text('Ghim vào nhóm'), findsNothing);
     expect(find.textContaining('CHỈNH SỬA TRƯỚC KHI GHIM'), findsNothing);
+
+    // Thử bấm Lưu vào Lịch -> chọn giờ -> hủy -> đóng dialog, không bị crash _dependents.isEmpty
+    await tester.tap(find.text('Lưu vào Lịch').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Xác nhận lưu vào Lịch học'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel').hitTestable().last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xác nhận lưu vào Lịch học'), findsNothing);
   });
 
   testWidgets(

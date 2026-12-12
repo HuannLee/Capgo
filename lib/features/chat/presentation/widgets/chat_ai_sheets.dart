@@ -72,129 +72,13 @@ class _ChatAiSummarySheetState extends State<ChatAiSummarySheet> {
   }
 
   Future<void> _handleSaveSchedule(ExtractedChatSchedule s) async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dialogBg = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final titleCtrl = TextEditingController(text: s.title);
-    var pickedDateTime = s.suggestedStart;
-
-    final confirmed = await showDialog<bool>(
+    final res = await showDialog<({String title, DateTime start})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final hh = pickedDateTime.hour.toString().padLeft(2, '0');
-          final mm = pickedDateTime.minute.toString().padLeft(2, '0');
-          final dd = pickedDateTime.day.toString().padLeft(2, '0');
-          final mo = pickedDateTime.month.toString().padLeft(2, '0');
-          return AlertDialog(
-            backgroundColor: dialogBg,
-            title: const Text(
-              'Xác nhận lưu vào Lịch học',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Kiểm tra lại thông tin trước khi lưu vào Lịch học:',
-                  style: TextStyle(fontSize: 12),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Tiêu đề sự kiện',
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final d = await showDatePicker(
-                            context: ctx,
-                            initialDate: pickedDateTime,
-                            firstDate: DateTime.now()
-                                .subtract(const Duration(days: 30)),
-                            lastDate: DateTime.now()
-                                .add(const Duration(days: 365)),
-                          );
-                          if (d != null) {
-                            setDialogState(() {
-                              pickedDateTime = DateTime(
-                                d.year,
-                                d.month,
-                                d.day,
-                                pickedDateTime.hour,
-                                pickedDateTime.minute,
-                              );
-                            });
-                          }
-                        },
-                        icon: Icon(
-                          Icons.calendar_today_outlined,
-                          size: 15,
-                          color: primary,
-                        ),
-                        label: Text('$dd/$mo/${pickedDateTime.year}'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final t = await showTimePicker(
-                            context: ctx,
-                            initialTime: TimeOfDay.fromDateTime(pickedDateTime),
-                          );
-                          if (t != null) {
-                            setDialogState(() {
-                              pickedDateTime = DateTime(
-                                pickedDateTime.year,
-                                pickedDateTime.month,
-                                pickedDateTime.day,
-                                t.hour,
-                                t.minute,
-                              );
-                            });
-                          }
-                        },
-                        icon: Icon(
-                          Icons.schedule_rounded,
-                          size: 15,
-                          color: primary,
-                        ),
-                        label: Text('$hh:$mm'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Hủy'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                style: FilledButton.styleFrom(backgroundColor: primary),
-                child: const Text('Lưu vào Lịch'),
-              ),
-            ],
-          );
-        },
-      ),
+      builder: (_) => _ConfirmSaveScheduleDialog(schedule: s),
     );
 
-    final finalTitle = titleCtrl.text.trim();
-    titleCtrl.dispose();
-
-    if (confirmed == true && finalTitle.isNotEmpty) {
-      final ok = await widget.onSaveSchedule(s, finalTitle, pickedDateTime);
+    if (res != null && res.title.isNotEmpty) {
+      final ok = await widget.onSaveSchedule(s, res.title, res.start);
       if (ok && mounted) {
         setState(() => _savedScheduleKeys.add('${s.title}:${s.timeLabel}'));
       }
@@ -739,6 +623,148 @@ class _ChatOcrResultSheetState extends State<ChatOcrResultSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ConfirmSaveScheduleDialog extends StatefulWidget {
+  final ExtractedChatSchedule schedule;
+
+  const _ConfirmSaveScheduleDialog({required this.schedule});
+
+  @override
+  State<_ConfirmSaveScheduleDialog> createState() =>
+      _ConfirmSaveScheduleDialogState();
+}
+
+class _ConfirmSaveScheduleDialogState extends State<_ConfirmSaveScheduleDialog> {
+  late final TextEditingController _titleController;
+  late DateTime _pickedDateTime;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.schedule.title);
+    _pickedDateTime = widget.schedule.suggestedStart;
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dialogBg = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+
+    final hh = _pickedDateTime.hour.toString().padLeft(2, '0');
+    final mm = _pickedDateTime.minute.toString().padLeft(2, '0');
+    final dd = _pickedDateTime.day.toString().padLeft(2, '0');
+    final mo = _pickedDateTime.month.toString().padLeft(2, '0');
+
+    return AlertDialog(
+      backgroundColor: dialogBg,
+      title: const Text(
+        'Xác nhận lưu vào Lịch học',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Kiểm tra lại thông tin trước khi lưu vào Lịch học:',
+            style: TextStyle(fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _titleController,
+            decoration: const InputDecoration(
+              labelText: 'Tiêu đề sự kiện',
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      initialDate: _pickedDateTime,
+                      firstDate:
+                          DateTime.now().subtract(const Duration(days: 30)),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                    );
+                    if (!mounted || d == null) return;
+                    setState(() {
+                      _pickedDateTime = DateTime(
+                        d.year,
+                        d.month,
+                        d.day,
+                        _pickedDateTime.hour,
+                        _pickedDateTime.minute,
+                      );
+                    });
+                  },
+                  icon: Icon(
+                    Icons.calendar_today_outlined,
+                    size: 15,
+                    color: primary,
+                  ),
+                  label: Text('$dd/$mo/${_pickedDateTime.year}'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final t = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay.fromDateTime(_pickedDateTime),
+                    );
+                    if (!mounted || t == null) return;
+                    setState(() {
+                      _pickedDateTime = DateTime(
+                        _pickedDateTime.year,
+                        _pickedDateTime.month,
+                        _pickedDateTime.day,
+                        t.hour,
+                        t.minute,
+                      );
+                    });
+                  },
+                  icon: Icon(
+                    Icons.schedule_rounded,
+                    size: 15,
+                    color: primary,
+                  ),
+                  label: Text('$hh:$mm'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleController.text.trim();
+            if (title.isEmpty) return;
+            Navigator.of(context).pop((title: title, start: _pickedDateTime));
+          },
+          style: FilledButton.styleFrom(backgroundColor: primary),
+          child: const Text('Lưu vào Lịch'),
+        ),
+      ],
     );
   }
 }

@@ -915,13 +915,14 @@ List<ExtractedChatSchedule> _extractSchedules(
   List<ChatMessageInput> ordered,
   DateTime referenceNow,
 ) {
-  final results = <ExtractedChatSchedule>[];
-  final seenKeys = <String>{};
+  final byGroup = <String, ExtractedChatSchedule>{};
 
   final allLower = ordered.map((m) => m.content.toLowerCase()).join(' ');
   final conversationEvening = allLower.contains('tối');
   final conversationAfternoon = allLower.contains('chiều');
-  final conversationToday = allLower.contains('hôm nay') || allLower.contains('tối nay');
+  final conversationToday =
+      allLower.contains('hôm nay') || allLower.contains('tối nay');
+  final location = _extractLocation(ordered);
 
   for (final m in ordered) {
     if (m.messageType == 'system') continue;
@@ -931,7 +932,9 @@ List<ExtractedChatSchedule> _extractSchedules(
 
     // Bỏ qua câu nêu lý do bận cá nhân (ví dụ: "ăn cơm với gia đình... mới xong")
     final isPersonalBusyNote =
-        (lower.contains('mới xong') || lower.contains('đang bận') || lower.contains('ăn cơm')) &&
+        (lower.contains('mới xong') ||
+                lower.contains('đang bận') ||
+                lower.contains('ăn cơm')) &&
             !lower.contains('họp') &&
             !lower.contains('nộp') &&
             !lower.contains('cũng được');
@@ -941,25 +944,25 @@ List<ExtractedChatSchedule> _extractSchedules(
     final dateMatch = _dateRegex.firstMatch(lower);
     final relWeekday = _parseVietnameseWeekday(lower);
     final relDayOffset = _parseRelativeDayOffset(lower) ??
-        (conversationToday && timeMatch != null && dateMatch == null && relWeekday == null
+        (conversationToday &&
+                timeMatch != null &&
+                dateMatch == null &&
+                relWeekday == null
             ? 0
             : null);
 
     final hasExplicitTime = timeMatch != null;
-    final hasExplicitDate =
-        dateMatch != null || relWeekday != null || relDayOffset != null;
-
-    if (!hasExplicitTime && !hasExplicitDate) continue;
-    if (!hasExplicitTime && !_hasScheduleCue(lower) && dateMatch == null) {
-      continue;
-    }
+    // Chỉ chấp nhận tạo lịch khi có giờ cụ thể hoặc ngày lịch cụ thể (tránh lịch giả 09:00)
+    if (!hasExplicitTime && dateMatch == null) continue;
+    if (!hasExplicitTime && !_hasScheduleCue(lower)) continue;
 
     var hour = 9;
     var minute = 0;
     if (timeMatch != null) {
       final parsedHour = int.tryParse(timeMatch.group(1) ?? '');
       final isRuoi = timeMatch.group(4) != null;
-      final parsedMin = isRuoi ? 30 : (int.tryParse(timeMatch.group(3) ?? '0') ?? 0);
+      final parsedMin =
+          isRuoi ? 30 : (int.tryParse(timeMatch.group(3) ?? '0') ?? 0);
       if (parsedHour != null &&
           parsedHour >= 0 &&
           parsedHour <= 23 &&
@@ -967,10 +970,10 @@ List<ExtractedChatSchedule> _extractSchedules(
           parsedMin <= 59) {
         hour = parsedHour;
         minute = parsedMin;
-        final isEveningCtx =
-            lower.contains('tối') || (conversationEvening && !lower.contains('sáng'));
-        final isAfternoonCtx =
-            lower.contains('chiều') || (conversationAfternoon && !lower.contains('sáng'));
+        final isEveningCtx = lower.contains('tối') ||
+            (conversationEvening && !lower.contains('sáng'));
+        final isAfternoonCtx = lower.contains('chiều') ||
+            (conversationAfternoon && !lower.contains('sáng'));
         if (hour >= 1 && hour <= 11 && !lower.contains('sáng')) {
           if (isEveningCtx && hour >= 6) {
             hour += 12;
@@ -1035,23 +1038,22 @@ List<ExtractedChatSchedule> _extractSchedules(
     final mo = suggestedStart.month.toString().padLeft(2, '0');
     final timeLabel = '$hh:$mm · $dd/$mo/${suggestedStart.year}';
 
-    final title = _deriveScheduleTitle(text, allLower);
-    final dedupKey = '${suggestedStart.toIso8601String()}:$title';
-    if (seenKeys.add(dedupKey)) {
-      results.add(
-        ExtractedChatSchedule(
-          title: title,
-          timeLabel: timeLabel,
-          suggestedStart: suggestedStart,
-          sourceSender: _shortDisplayName(m.senderName),
-          sourceExcerpt: _truncate(text, 90),
-        ),
-      );
-      if (results.length >= 3) break;
-    }
+    final category = _detectEventCategory(lower, allLower);
+    final title = _deriveScheduleTitle(text, category, location);
+    final groupKey =
+        '${suggestedStart.year}-${suggestedStart.month}-${suggestedStart.day}:$category';
+
+    // Nếu cùng loại sự kiện trong cùng ngày, giữ bản chốt mới nhất
+    byGroup[groupKey] = ExtractedChatSchedule(
+      title: title,
+      timeLabel: timeLabel,
+      suggestedStart: suggestedStart,
+      sourceSender: _shortDisplayName(m.senderName),
+      sourceExcerpt: _truncate(text, 90),
+    );
   }
 
-  return results;
+  return byGroup.values.take(3).toList();
 }
 
 int? _parseRelativeDayOffset(String lower) {
@@ -1090,21 +1092,57 @@ int? _parseVietnameseWeekday(String lower) {
   return null;
 }
 
-String _deriveScheduleTitle(String text, String conversationLower) {
-  final lower = text.toLowerCase();
+String _detectEventCategory(String lower, String conversationLower) {
   if (lower.contains('nộp') || lower.contains('deadline') || lower.contains('hạn')) {
-    return _truncate('Deadline: $text', 48);
-  }
-  if (lower.contains('họp') || lower.contains('gặp')) {
-    return _truncate('Họp nhóm: $text', 48);
+    return 'deadline';
   }
   if (lower.contains('thi') || lower.contains('kiểm tra')) {
-    return _truncate('Lịch thi / Kiểm tra: $text', 48);
+    return 'exam';
   }
-  if (conversationLower.contains('cà phê') || conversationLower.contains('cafe')) {
-    return _truncate('Hẹn gặp cà phê: $text', 48);
+  if (lower.contains('họp') || lower.contains('gặp')) {
+    return 'meeting';
   }
-  return _truncate(text, 48);
+  if (conversationLower.contains('cà phê') ||
+      conversationLower.contains('cafe') ||
+      conversationLower.contains('cf') ||
+      conversationLower.contains('trà sữa')) {
+    return 'meetup';
+  }
+  return 'general';
+}
+
+String _deriveScheduleTitle(
+  String text,
+  String category,
+  String? location,
+) {
+  if (category == 'meetup') {
+    return location != null
+        ? _truncate('Hẹn cà phê · $location', 48)
+        : 'Hẹn cà phê';
+  }
+  if (category == 'meeting') {
+    return location != null
+        ? _truncate('Họp nhóm · $location', 48)
+        : 'Họp nhóm';
+  }
+  final cleaned = text
+      .replaceFirst(
+        RegExp(r'^(?:cả nhóm|mọi người)\s*', caseSensitive: false),
+        '',
+      )
+      .replaceFirst(
+        RegExp(r'[\s,]*(?:nhé|nha|nè|ạ|á)[!?.]*$', caseSensitive: false),
+        '',
+      )
+      .trim();
+  if (category == 'deadline') {
+    return _truncate('Deadline: $cleaned', 48);
+  }
+  if (category == 'exam') {
+    return _truncate('Lịch thi / Kiểm tra: $cleaned', 48);
+  }
+  return _truncate(cleaned, 48);
 }
 
 bool _hasScheduleCue(String lower) {

@@ -176,8 +176,9 @@ void main() {
     expect(res.summaryParagraph, contains('trao đổi'));
     expect(res.summaryParagraph.toLowerCase(), contains('quán cũ ngay ngã tư'));
     expect(res.summaryParagraph, isNot(contains('Minh: Ê ông')));
-    expect(res.schedules, isNotEmpty);
-    expect(res.schedules.last.suggestedStart.hour, 21);
-    expect(res.schedules.last.suggestedStart.minute, 0);
+    expect(res.schedules, hasLength(1));
+    expect(res.schedules.first.suggestedStart.hour, 21);
+    expect(res.schedules.first.suggestedStart.minute, 0);
+    expect(res.schedules.first.title.toLowerCase(), contains('quán cũ ngay ngã tư'));
   });
 }
