@@ -55,3 +55,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/audio/rain.wav
+    - assets/study/quiz_questions.json
