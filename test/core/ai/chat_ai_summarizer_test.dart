@@ -181,4 +181,89 @@ void main() {
     expect(res.schedules.first.suggestedStart.minute, 0);
     expect(res.schedules.first.title.toLowerCase(), contains('quán cũ ngay ngã tư'));
   });
+
+  test('5. Tổng hợp tự nhiên cho hội thoại đi chơi / cắm trại Đà Lạt (Hoàng & Nam)', () {
+    final now = DateTime(2026, 12, 12, 15, 45);
+    final res = ChatAiSummarizer.summarizeSync(
+      conversationTitle: 'Hoàng',
+      referenceNow: now,
+      messages: [
+        ChatMessageInput(
+          id: 't1',
+          senderName: 'Hoàng',
+          content:
+              'Ê ku, cuối tuần này làm chuyến đi chơi đâu đổi gió không? Ngồi lì ở nhà riết stress ngang luôn á.',
+          createdAt: now.subtract(const Duration(minutes: 10)),
+        ),
+        ChatMessageInput(
+          id: 't2',
+          senderName: 'Nam',
+          content:
+              'Triển liền ông ơi! Tui cũng đang chán muốn chết đây. Mà tính đi đâu gần gần thôi hay đi xa? Tui chỉ rảnh được từ sáng thứ 7 tới chiều Chủ nhật thôi đó.',
+          createdAt: now.subtract(const Duration(minutes: 8)),
+        ),
+        ChatMessageInput(
+          id: 't3',
+          senderName: 'Hoàng',
+          content:
+              'Vậy thì đi tầm 2 ngày 1 đêm là đẹp nhất. Hay mình chạy xe máy lên Đà Lạt hoặc kiếm chỗ nào cắm trại săn mây đi, thời tiết mùa này đang se se lạnh chill lắm.',
+          createdAt: now.subtract(const Duration(minutes: 6)),
+        ),
+        ChatMessageInput(
+          id: 't4',
+          senderName: 'Nam',
+          content:
+              'Nghe cuốn nha! Cắm trại cũng hay đó, đỡ tốn tiền khách sạn mà tối ngồi nướng đồ ăn tâm sự thì hết bài. Ông có lều trại gì chưa hay ra tiệm thuê?',
+          createdAt: now.subtract(const Duration(minutes: 4)),
+        ),
+        ChatMessageInput(
+          id: 't5',
+          senderName: 'Hoàng',
+          content:
+              'Tui có sẵn cái lều 2 người rồi, ông lo phần bếp nướng mini với mấy đồ lặt vặt là được. Tối nay rảnh qua nhà tui bàn kỹ lịch trình với chia tiền mua đồ ăn luôn nhé.',
+          createdAt: now.subtract(const Duration(minutes: 2)),
+        ),
+      ],
+    );
+
+    expect(res.summaryParagraph, contains('Hoàng'));
+    expect(res.summaryParagraph, contains('Nam'));
+    expect(res.summaryParagraph, contains('cuối tuần'));
+    expect(res.summaryParagraph, contains('Đà Lạt'));
+    expect(res.summaryParagraph, contains('cắm trại'));
+    expect(res.summaryParagraph, contains('lều 2 người'));
+    expect(res.summaryParagraph, contains('bếp nướng mini'));
+    expect(res.summaryParagraph, contains('lịch trình'));
+    expect(res.summaryParagraph, isNot(contains('Hoàng ku')));
+    expect(res.summaryParagraph, isNot(contains('Hoàng hay Hoàng')));
+    expect(res.summaryParagraph.toLowerCase(), isNot(contains('nghe cuốn')));
+    expect(res.summaryParagraph.toLowerCase(), isNot(contains('stress ngang')));
+  });
+
+  test('6. Tổng hợp hội thoại bất kỳ (đặt áo lớp / mượn đồ) không lặp tên người gửi', () {
+    final now = DateTime(2026, 12, 12, 16, 0);
+    final res = ChatAiSummarizer.summarizeSync(
+      conversationTitle: 'Lớp 23GITB',
+      referenceNow: now,
+      messages: [
+        ChatMessageInput(
+          id: 'g1',
+          senderName: 'An',
+          content: 'Ê ku, hay mình chốt đặt áo lớp màu nâu kem nhé?',
+          createdAt: now.subtract(const Duration(minutes: 5)),
+        ),
+        ChatMessageInput(
+          id: 'g2',
+          senderName: 'Bình',
+          content: 'Mình thống nhất size M cho đa số và gửi danh sách trước 17:00 ngày mai.',
+          createdAt: now.subtract(const Duration(minutes: 2)),
+        ),
+      ],
+    );
+
+    expect(res.summaryParagraph, isNotEmpty);
+    expect(res.summaryParagraph, isNot(contains('An ku')));
+    expect(res.summaryParagraph, isNot(contains('An hay An')));
+    expect(res.summaryParagraph, contains('đề xuất'));
+  });
 }

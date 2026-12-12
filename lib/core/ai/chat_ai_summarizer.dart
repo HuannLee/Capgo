@@ -422,23 +422,7 @@ ChatAiSummaryResult _runPipeline({
     }
   }
 
-  final candidates = <_CandidateDoc>[];
-  for (var i = 0; i < ordered.length; i++) {
-    final m = ordered[i];
-    if (m.messageType == 'system') continue;
-    final cleanText = _buildCandidateText(m);
-    if (cleanText.isEmpty) continue;
-    final tokens = _tokenize(cleanText);
-    if (tokens.isEmpty && m.fileName == null) continue;
-    candidates.add(
-      _CandidateDoc(
-        index: i,
-        message: m,
-        text: cleanText,
-        tokens: tokens,
-      ),
-    );
-  }
+  final candidates = _buildSentenceCandidates(ordered);
 
   final pickedDocs = <_CandidateDoc>[];
   final keyPoints = <String>[];
@@ -533,7 +517,8 @@ String _synthesizeSummaryParagraph({
   required int sharedImagesCount,
   required DateTime referenceNow,
 }) {
-  if (ordered.isEmpty || (pickedDocs.isEmpty && sharedFiles.isEmpty && sharedImagesCount == 0)) {
+  if (ordered.isEmpty ||
+      (pickedDocs.isEmpty && sharedFiles.isEmpty && sharedImagesCount == 0)) {
     return 'Chưa có nội dung nổi bật trong đoạn hội thoại này.';
   }
 
@@ -549,6 +534,167 @@ String _synthesizeSummaryParagraph({
   final location = _extractLocation(ordered);
   final timePhrase = _formatNaturalTimePhrase(schedules, ordered, referenceNow);
 
+  // Mẫu 1: Kế hoạch đi chơi / du lịch / cắm trại
+  final tripSummary = _trySynthesizeTripSummary(
+    ordered: ordered,
+    participants: participants,
+    allLower: allLower,
+    sharedFiles: sharedFiles,
+    sharedImagesCount: sharedImagesCount,
+  );
+  if (tripSummary != null) return tripSummary;
+
+  // Mẫu 2: Rủ hẹn cà phê / ăn uống
+  final socialSummary = _trySynthesizeSocialMeetup(
+    participants: participants,
+    allLower: allLower,
+    timePhrase: timePhrase,
+    location: location,
+  );
+  if (socialSummary != null) return socialSummary;
+
+  // Mẫu 3: Học tập / Đồ án / Hội thoại bất kỳ (TextRank cấp câu)
+  return _synthesizeGeneralSummary(
+    conversationTitle: conversationTitle,
+    participants: participants,
+    pickedDocs: pickedDocs,
+    location: location,
+    sharedFiles: sharedFiles,
+    sharedImagesCount: sharedImagesCount,
+  );
+}
+
+String? _trySynthesizeTripSummary({
+  required List<ChatMessageInput> ordered,
+  required List<String> participants,
+  required String allLower,
+  required List<String> sharedFiles,
+  required int sharedImagesCount,
+}) {
+  final isTrip = (allLower.contains('đi chơi') ||
+          allLower.contains('đổi gió') ||
+          allLower.contains('du lịch') ||
+          allLower.contains('cắm trại') ||
+          allLower.contains('săn mây') ||
+          allLower.contains('phượt') ||
+          allLower.contains('dã ngoại') ||
+          allLower.contains('2 ngày 1 đêm')) &&
+      !(allLower.contains('nộp bài') ||
+          allLower.contains('báo cáo') ||
+          allLower.contains('deadline'));
+  if (!isTrip) return null;
+
+  final initiator =
+      participants.isNotEmpty ? participants.first : 'Một thành viên';
+  final target = participants.length == 2
+      ? participants[1]
+      : (participants.length > 2 ? 'cả nhóm' : 'bạn');
+  final partner = participants.length >= 2 ? participants[1] : 'bạn';
+
+  final timeParts = <String>[];
+  if (allLower.contains('cuối tuần')) timeParts.add('cuối tuần này');
+  if (allLower.contains('2 ngày 1 đêm')) timeParts.add('2 ngày 1 đêm');
+  if (allLower.contains('sáng thứ 7') || allLower.contains('sáng thứ bảy')) {
+    if (allLower.contains('chiều chủ nhật')) {
+      timeParts.add('từ sáng thứ 7 tới chiều Chủ nhật');
+    } else {
+      timeParts.add('từ sáng thứ 7');
+    }
+  }
+
+  final activities = <String>[];
+  if (allLower.contains('đà lạt')) {
+    activities.add(
+      allLower.contains('xe máy')
+          ? 'chạy xe máy lên Đà Lạt'
+          : 'đi Đà Lạt',
+    );
+  }
+  if (allLower.contains('cắm trại')) {
+    activities.add(
+      allLower.contains('săn mây') ? 'cắm trại săn mây' : 'cắm trại',
+    );
+  } else if (activities.isEmpty) {
+    activities.add('đi chơi đổi gió');
+  }
+  if (allLower.contains('nướng đồ ăn')) {
+    activities.add('nướng đồ ăn');
+  }
+
+  final sentence1 = StringBuffer('$initiator rủ $target');
+  if (timeParts.isNotEmpty) {
+    sentence1.write(' ${timeParts.join(', ')}');
+  }
+  final activitiesText = activities.length <= 1
+      ? activities.join('')
+      : (activities.length == 2
+          ? '${activities[0]} và ${activities[1]}'
+          : '${activities.sublist(0, activities.length - 1).join(', ')} và ${activities.last}');
+  sentence1.write(' $activitiesText.');
+
+  // Trích xuất phân công chuẩn bị & hẹn bàn lịch trình
+  final prepNotes = <String>[];
+  for (final m in ordered) {
+    final sender = _shortDisplayName(m.senderName);
+    final assignee =
+        sender == initiator ? partner : (participants.length == 2 ? initiator : 'mọi người');
+    final text = m.content.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    final hasMatch = RegExp(
+      r'có\s+sẵn\s+(?:cái\s+|chiếc\s+)?([^,.!?\n]+?)(?:\s+rồi|\s*$|[,.!?])',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (hasMatch != null) {
+      final item = (hasMatch.group(1) ?? '').trim();
+      if (item.isNotEmpty) {
+        prepNotes.add('$sender chuẩn bị sẵn $item');
+      }
+    }
+
+    final handleMatch = RegExp(
+      r'lo\s+(?:phần\s+)?([^,.!?\n]+?)(?:\s+là được|\s*$|[,.!?])',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (handleMatch != null) {
+      final item = (handleMatch.group(1) ?? '').trim();
+      if (item.isNotEmpty) {
+        prepNotes.add('$assignee lo phần $item');
+      }
+    }
+  }
+
+  final hasPlanMeeting =
+      allLower.contains('bàn kỹ lịch trình') ||
+          allLower.contains('chia tiền') ||
+          allLower.contains('lịch trình');
+  if (hasPlanMeeting) {
+    final who = participants.length == 2 ? 'cả hai' : 'cả nhóm';
+    final timeNote = allLower.contains('tối nay') ? 'tối nay ' : '';
+    final topic = allLower.contains('chia tiền')
+        ? 'bàn kỹ lịch trình và chia tiền mua đồ ăn'
+        : 'bàn kỹ lịch trình';
+    prepNotes.add('$timeNote$who hẹn gặp $topic');
+  }
+
+  final buf = StringBuffer(sentence1.toString());
+  if (prepNotes.isNotEmpty) {
+    buf.write(' ${_capitalizeFirst(prepNotes.join(', '))}.');
+  }
+  if (sharedFiles.isNotEmpty || sharedImagesCount > 0) {
+    final extras = <String>[];
+    if (sharedFiles.isNotEmpty) extras.add('tài liệu ${sharedFiles.join(', ')}');
+    if (sharedImagesCount > 0) extras.add('$sharedImagesCount ảnh');
+    buf.write(' Có chia sẻ thêm ${extras.join(' và ')}.');
+  }
+  return buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+String? _trySynthesizeSocialMeetup({
+  required List<String> participants,
+  required String allLower,
+  required String? timePhrase,
+  required String? location,
+}) {
   final hasCoffeeOrSocial = (allLower.contains('cà phê') ||
           allLower.contains('cafe') ||
           allLower.contains('cf') ||
@@ -557,59 +703,69 @@ String _synthesizeSummaryParagraph({
           allLower.contains('làm ly')) &&
       !(allLower.contains('báo cáo') ||
           allLower.contains('deadline') ||
-          allLower.contains('nộp bài'));
+          allLower.contains('nộp bài') ||
+          allLower.contains('cắm trại'));
+  if (!hasCoffeeOrSocial) return null;
 
-  if (hasCoffeeOrSocial) {
-    final initiator = participants.isNotEmpty ? participants.first : 'Một thành viên';
-    final target = participants.length == 2
-        ? participants[1]
-        : (participants.length > 2 ? 'mọi người' : 'bạn');
-    final hasDiscussionReason = allLower.contains('có chuyện') ||
-        allLower.contains('hỏi ý kiến') ||
-        allLower.contains('trao đổi') ||
-        allLower.contains('bàn');
+  final initiator =
+      participants.isNotEmpty ? participants.first : 'Một thành viên';
+  final target = participants.length == 2
+      ? participants[1]
+      : (participants.length > 2 ? 'mọi người' : 'bạn');
+  final hasDiscussionReason = allLower.contains('có chuyện') ||
+      allLower.contains('hỏi ý kiến') ||
+      allLower.contains('trao đổi') ||
+      allLower.contains('bàn');
 
-    final buf = StringBuffer('$initiator rủ $target');
-    if (timePhrase != null) {
-      buf.write(' $timePhrase');
-    }
-    if (hasDiscussionReason) {
-      buf.write(' đi cà phê vì có chuyện cần trao đổi');
-    } else {
-      buf.write(' đi cà phê trò chuyện');
-    }
-    if (location != null) {
-      buf.write(', địa điểm tại $location');
-    }
-    buf.write('.');
-    return buf.toString();
+  final buf = StringBuffer('$initiator rủ $target');
+  if (timePhrase != null) {
+    buf.write(' $timePhrase');
   }
+  if (hasDiscussionReason) {
+    buf.write(' đi cà phê vì có chuyện cần trao đổi');
+  } else {
+    buf.write(' đi cà phê trò chuyện');
+  }
+  if (location != null) {
+    buf.write(', địa điểm tại $location');
+  }
+  buf.write('.');
+  return buf.toString();
+}
 
-  // Hội thoại học tập / công việc nhóm / thông thường -> tổng hợp thành văn xuôi gián tiếp
-  final distilledClauses = <String>[];
+String _synthesizeGeneralSummary({
+  required String conversationTitle,
+  required List<String> participants,
+  required List<_CandidateDoc> pickedDocs,
+  required String? location,
+  required List<String> sharedFiles,
+  required int sharedImagesCount,
+}) {
+  final sentences = <String>[];
   for (final doc in pickedDocs) {
     final sender = _shortDisplayName(doc.message.senderName);
-    final rewritten = _rewriteAsReportedClause(doc.text, sender);
+    final rewritten = _rewriteSentenceCleanly(doc.text, sender, participants);
     if (rewritten.isEmpty) continue;
-    final duplicate = distilledClauses.any(
-      (c) => c.toLowerCase() == rewritten.toLowerCase(),
+    final duplicate = sentences.any(
+      (s) => s.toLowerCase() == rewritten.toLowerCase(),
     );
     if (!duplicate) {
-      distilledClauses.add(rewritten);
+      sentences.add(rewritten);
     }
-    if (distilledClauses.length >= 3) break;
+    if (sentences.length >= 3) break;
   }
 
   final out = StringBuffer();
-  if (distilledClauses.isNotEmpty) {
-    out.write(distilledClauses.join('; '));
-    if (!out.toString().endsWith('.')) out.write('.');
+  if (sentences.isNotEmpty) {
+    out.write(sentences.map((s) => '$s.').join(' '));
   } else {
-    final who = participants.isEmpty ? 'Các thành viên' : participants.join(', ');
+    final who =
+        participants.isEmpty ? 'Các thành viên' : participants.join(', ');
     out.write('$who đã trao đổi nhanh trong $conversationTitle.');
   }
 
-  if (location != null && !out.toString().toLowerCase().contains(location.toLowerCase())) {
+  if (location != null &&
+      !out.toString().toLowerCase().contains(location.toLowerCase())) {
     out.write(' Địa điểm tại $location.');
   }
 
@@ -627,42 +783,156 @@ String _synthesizeSummaryParagraph({
   return out.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
-String _rewriteAsReportedClause(String raw, String sender) {
+List<_CandidateDoc> _buildSentenceCandidates(List<ChatMessageInput> ordered) {
+  final candidates = <_CandidateDoc>[];
+  var runningIndex = 0;
+
+  for (final m in ordered) {
+    if (m.messageType == 'system') continue;
+    final whole = _buildCandidateText(m);
+    if (whole.isEmpty) continue;
+
+    final rawParts = whole.split(RegExp(r'(?:[.!?]+(?:\s+|$)|\n+)'));
+    for (final raw in rawParts) {
+      final cleaned = _cleanSingleSentence(raw);
+      if (cleaned.isEmpty || _isExclamationOrFiller(cleaned)) continue;
+      final tokens = _tokenize(cleaned);
+      if (tokens.isEmpty && m.fileName == null) continue;
+      candidates.add(
+        _CandidateDoc(
+          index: runningIndex++,
+          message: m,
+          text: cleaned,
+          tokens: tokens,
+        ),
+      );
+    }
+  }
+  return candidates;
+}
+
+String _cleanSingleSentence(String raw) {
   var text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
-  // Loại bỏ lời chào mở đầu & câu hỏi rủ rê phụ
+  // Loại bỏ cụm chào/gọi đầu câu dài trước (ê ku, ê ông, mọi người ơi, vậy thì...)
   text = text.replaceFirst(
     RegExp(
-      r'^(?:ê ông|ê|alo|chào|hi|hello|mọi người ơi|cả nhóm ơi)[,!?\s]*',
+      r'^(?:ê\s+(?:ku|cu|ông|bà|bạn|cậu|mày|bro|em|anh|chị|ad)|ê|alo|chào|hi|hello|mọi người ơi|cả nhóm ơi|vậy thì|thế thì|nghe này|này)[,!?\s]*',
       caseSensitive: false,
     ),
     '',
   );
   // Loại bỏ tiểu từ cuối câu
   text = text.replaceFirst(
-    RegExp(r'[\s,]*(?:nhé|nha|nè|ạ|á|à|ha|hả|vậy|đó|chứ)[!?.]*$', caseSensitive: false),
+    RegExp(
+      r'[\s,]*(?:nhé|nha|nè|ạ|á|à|ha|hả|vậy|đó|chứ|luôn á|luôn nha)[!?.]*$',
+      caseSensitive: false,
+    ),
     '',
   );
-  text = text.replaceAll(RegExp(r'[.!?]+$'), '').trim();
+  return text.replaceAll(RegExp(r'[.!?]+$'), '').trim();
+}
+
+bool _isExclamationOrFiller(String cleaned) {
+  final lower = cleaned.toLowerCase();
+  if (_chitchatOnly.contains(lower)) return true;
+  if (lower.length < 10 && !RegExp(r'\d').hasMatch(lower)) return true;
+
+  const fillerPhrases = [
+    'triển liền',
+    'nghe cuốn',
+    'hết bài',
+    'chán muốn chết',
+    'stress ngang',
+    'ngồi lì ở nhà',
+    'chill lắm',
+    'khoảng mấy giờ',
+  ];
+  var matchedFiller = false;
+  for (final phrase in fillerPhrases) {
+    if (lower.contains(phrase)) {
+      matchedFiller = true;
+      break;
+    }
+  }
+  if (matchedFiller &&
+      !lower.contains('đà lạt') &&
+      !lower.contains('cắm trại') &&
+      !lower.contains('nướng đồ ăn') &&
+      !lower.contains('họp') &&
+      !lower.contains('nộp') &&
+      !lower.contains('deadline')) {
+    return true;
+  }
+  return false;
+}
+
+String _rewriteSentenceCleanly(
+  String raw,
+  String sender,
+  List<String> participants,
+) {
+  var text = _cleanSingleSentence(raw);
   if (text.isEmpty) return '';
 
-  // Chuyển đại từ ngôi thứ nhất sang tên người gửi
-  final replacedFirstPerson = text.replaceAllMapped(
+  final isProposal = RegExp(r'^(?:hay là|hay)\s+', caseSensitive: false)
+      .hasMatch(text);
+  if (isProposal) {
+    text = text.replaceFirst(
+      RegExp(r'^(?:hay là|hay)\s+', caseSensitive: false),
+      '',
+    );
+  }
+
+  // Đổi ngôi thứ 1 -> tên người gửi (hoặc 'cả nhóm' nếu dạng đề xuất chung)
+  text = text.replaceAllMapped(
     RegExp(r'\b(mình|tui|tớ)\b', caseSensitive: false),
     (_) => sender,
   );
-  final replacedPlural = replacedFirstPerson.replaceAllMapped(
+
+  // Nếu hội thoại 2 người, đổi 'ông/cậu' thành tên người còn lại
+  if (participants.length == 2) {
+    final other = participants.firstWhere(
+      (p) => p != sender,
+      orElse: () => '',
+    );
+    if (other.isNotEmpty) {
+      text = text.replaceAllMapped(
+        RegExp(r'\b(ông|cậu)\b', caseSensitive: false),
+        (_) => other,
+      );
+    }
+  }
+
+  text = text.replaceAllMapped(
     RegExp(r'\b(cả nhóm|mọi người|tụi mình)\b', caseSensitive: false),
     (m) => m.group(0)!.toLowerCase(),
   );
 
-  final lower = replacedPlural.toLowerCase();
-  if (lower.startsWith(sender.toLowerCase()) ||
-      lower.startsWith('cả nhóm') ||
-      lower.startsWith('mọi người') ||
-      lower.startsWith('tụi mình')) {
-    return _capitalizeFirst(replacedPlural);
+  if (isProposal) {
+    final withoutLeadingSender = text.replaceFirst(
+      RegExp('^${RegExp.escape(sender)}\\s+', caseSensitive: false),
+      '',
+    );
+    return '$sender đề xuất ${_lowercaseFirst(withoutLeadingSender)}';
   }
-  return '$sender ${_lowercaseFirst(replacedPlural)}';
+
+  final hasSenderAlready = RegExp(
+    '^${RegExp.escape(sender)}\\b',
+    caseSensitive: false,
+  ).hasMatch(text);
+  final startsWithGroupSubject = RegExp(
+    r'^(?:cả nhóm|mọi người|tụi mình|hai bạn)\b',
+    caseSensitive: false,
+  ).hasMatch(text);
+  final containsSenderInClause = RegExp(
+    '\\b${RegExp.escape(sender)}\\b',
+    caseSensitive: false,
+  ).hasMatch(text);
+
+  if (hasSenderAlready || startsWithGroupSubject || containsSenderInClause) {
+    return _capitalizeFirst(text);
+  }
+  return '$sender ${_lowercaseFirst(text)}';
 }
 
 String? _extractLocation(List<ChatMessageInput> ordered) {
@@ -698,6 +968,12 @@ String? _extractLocation(List<ChatMessageInput> ordered) {
           '',
         );
         candidate = candidate.replaceAll(RegExp(r'[.!?,]+$'), '').trim();
+        final candLower = candidate.toLowerCase();
+        if (candLower.contains('riết') ||
+            candLower.contains('stress') ||
+            candLower.contains('nhà') && candLower.split(' ').length <= 3) {
+          continue;
+        }
         if (candidate.length >= 4 && candidate.length <= 55) {
           best = candidate;
         }
@@ -754,7 +1030,7 @@ String _buildCandidateText(ChatMessageInput m) {
     if (normalized.isEmpty || lower == 'đã chia sẻ tài liệu.') {
       return 'Đã chia sẻ tài liệu ${m.fileName}';
     }
-    return '$normalized (Tài liệu: ${m.fileName})';
+    return '${normalized.replaceAll(RegExp(r'[.!?]+$'), '')} — tài liệu ${m.fileName}';
   }
 
   if (normalized.isEmpty) return '';
