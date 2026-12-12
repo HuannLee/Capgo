@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/course.dart';
@@ -25,7 +26,16 @@ class WeeklyTimetableScreen extends ConsumerWidget {
       authControllerProvider.select((state) => state.user?.id),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Thời khóa biểu')),
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? AppColors.darkBgMain
+          : AppColors.bgSoft,
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? AppColors.darkBgMain
+            : AppColors.bgSoft,
+        centerTitle: true,
+        title: const Text('Thời khóa biểu'),
+      ),
       body: currentUserId == userId
           ? _buildTimetable(context)
           : const Center(child: Text('Đăng nhập để xem thời khóa biểu.')),
@@ -52,8 +62,37 @@ class WeeklyTimetableScreen extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(semester.name, style: textTheme.titleLarge),
-        Text(semester.academicYear),
+        PaperCard(
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: .12),
+                child: Icon(
+                  Icons.school_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      semester.name,
+                      style: textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(semester.academicYear, style: textTheme.bodySmall),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
         if (days.isEmpty)
           PaperCard(
@@ -118,25 +157,64 @@ class _TimetableDay extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          Text(
-            day,
-            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 18,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  day,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
-          if (entries.isEmpty) const Text('Không có buổi học'),
+          if (entries.isEmpty)
+            Text('Không có buổi học', style: textTheme.bodySmall),
           for (final entry in entries) ...[
             const Divider(height: 1),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
+              spacing: 6,
               children: [
-                Text(
-                  '${formatCourseTime(context, entry.session.startMinute)}–'
-                  '${formatCourseTime(context, entry.session.endMinute)}',
-                  style: textTheme.titleSmall,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: .12),
+                  ),
+                  child: Text(
+                    '${formatCourseTime(context, entry.session.startMinute)}–'
+                    '${formatCourseTime(context, entry.session.endMinute)}',
+                    style: textTheme.titleSmall,
+                  ),
                 ),
-                Text(entry.name, style: textTheme.titleMedium),
-                Text('Lớp ${entry.session.classCode}'),
-                if (entry.session.room case final room?) Text('Phòng $room'),
+                Text(
+                  entry.name,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 4,
+                  children: [
+                    Text('Lớp ${entry.session.classCode}'),
+                    if (entry.session.room case final room?)
+                      Text('Phòng $room'),
+                  ],
+                ),
               ],
             ),
           ],
