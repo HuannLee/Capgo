@@ -5,9 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart' show Either, Left, Unit;
 import 'package:intl/intl.dart';
 
-import '../../../../core/errors/failures.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/widgets/paper_card.dart';
+import '../../../../core/errors/failures.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/local_schedule_reminder_notifications.dart';
 import '../../domain/schedule_event.dart';
@@ -205,6 +204,15 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
     String userId,
     ScheduleOccurrence occurrence,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final event = occurrence.event;
     final end = occurrence.end;
     final start = occurrence.start;
@@ -213,13 +221,18 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
         : DateUtils.isSameDay(start, end)
         ? '${_timeFormat.format(start)} – ${_timeFormat.format(end)}'
         : '${_dateTimeFormat.format(start)} – ${_dateTimeFormat.format(end)}';
-    final accent =
-        scheduleEventColor(event.metadata.colorHex) ??
-        Theme.of(context).colorScheme.primary;
-    return PaperCard(
+    final accent = scheduleEventColor(event.metadata.colorHex) ?? primary;
+
+    return Material(
       key: ValueKey((event.id, occurrence.dayOffset)),
-      padding: EdgeInsets.zero,
+      color: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: borderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         onTap: () => Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (detailContext) => StudyEventDetailScreen(
@@ -231,51 +244,109 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
             ),
           ),
         ),
-        leading: CircleAvatar(
-          backgroundColor: accent.withValues(alpha: .13),
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: isDark ? 0.2 : 0.13),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
           child: Icon(
             scheduleEventIcon(event.metadata.iconName),
+            size: 20,
             color: accent,
           ),
         ),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          size: 20,
+          color: secondaryText,
+        ),
         title: Text(
           event.title,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: textPrimary,
+          ),
         ),
-        subtitle: Text(
-          range,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(
+            range,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: secondaryText,
+            ),
+          ),
         ),
       ),
     );
   }
 
   Widget _weekView(String userId, List<ScheduleEvent> events) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final monday = _weekStart;
+    final today = DateUtils.dateOnly(DateTime.now());
+
     return ListView.builder(
       key: ValueKey(monday),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 92),
       itemCount: DateTime.daysPerWeek,
       itemBuilder: (context, index) {
         final day = DateUtils.addDaysToDate(monday, index);
+        final isToday = DateUtils.isSameDay(day, today);
         final dayEvents = _occurrencesForDay(events, day);
         return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '${_weekdays[index]}, ${_dateFormat.format(day)}',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              Row(
+                children: [
+                  if (isToday) ...[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                  ],
+                  Expanded(
+                    child: Text(
+                      '${_weekdays[index]}, ${_dateFormat.format(day)}',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: isToday ? primary : textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              if (dayEvents.isEmpty) const Text('Không có sự kiện'),
+              if (dayEvents.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Không có sự kiện',
+                    style: TextStyle(fontSize: 12.5, color: secondaryText),
+                  ),
+                ),
               for (final occurrence in dayEvents)
                 Padding(
                   key: ValueKey((occurrence.event.id, occurrence.dayOffset)),
@@ -290,185 +361,300 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
   }
 
   Widget _monthView(List<ScheduleEvent> events) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final first = DateTime(_selectedDay.year, _selectedDay.month);
     final offset = first.weekday - DateTime.monday;
     final dayCount = DateUtils.getDaysInMonth(first.year, first.month);
-    final colors = Theme.of(context).colorScheme;
+    final today = DateUtils.dateOnly(DateTime.now());
 
-    return GridView.builder(
-      key: ValueKey(first),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: DateTime.daysPerWeek,
-        mainAxisExtent: 48,
-      ),
-      itemCount: DateTime.daysPerWeek + offset + dayCount,
-      itemBuilder: (context, index) {
-        if (index < DateTime.daysPerWeek) {
-          return Center(
-            child: Text(
-              _shortWeekdays[index],
-              semanticsLabel: _weekdays[index],
-            ),
-          );
-        }
-        final number = index - DateTime.daysPerWeek - offset + 1;
-        if (number < 1) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 92),
+      child: Material(
+        color: surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: borderColor),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: GridView.builder(
+          key: ValueKey(first),
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: DateTime.daysPerWeek,
+            mainAxisExtent: 48,
+            mainAxisSpacing: 4,
+            crossAxisSpacing: 4,
+          ),
+          itemCount: DateTime.daysPerWeek + offset + dayCount,
+          itemBuilder: (context, index) {
+            if (index < DateTime.daysPerWeek) {
+              return Center(
+                child: Text(
+                  _shortWeekdays[index],
+                  semanticsLabel: _weekdays[index],
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: secondaryText,
+                  ),
+                ),
+              );
+            }
+            final number = index - DateTime.daysPerWeek - offset + 1;
+            if (number < 1) return const SizedBox.shrink();
 
-        final day = DateTime(first.year, first.month, number);
-        final selected = DateUtils.isSameDay(day, _selectedDay);
-        final hasEvents = events.any((event) => event.occursOn(day));
-        return Semantics(
-          button: true,
-          selected: selected,
-          label:
-              'Ngày ${_dateFormat.format(day)}${hasEvents ? ', có sự kiện' : ''}',
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() {
-              _selectedDay = day;
-              _view = _CalendarView.day;
-            }),
-            child: Container(
-              decoration: BoxDecoration(
-                color: selected
-                    ? colors.primary
-                    : hasEvents
-                    ? colors.primary.withValues(alpha: .09)
-                    : null,
+            final day = DateTime(first.year, first.month, number);
+            final selected = DateUtils.isSameDay(day, _selectedDay);
+            final isToday = DateUtils.isSameDay(day, today);
+            final hasEvents = events.any((event) => event.occursOn(day));
+
+            return Semantics(
+              button: true,
+              selected: selected,
+              label:
+                  'Ngày ${_dateFormat.format(day)}${hasEvents ? ', có sự kiện' : ''}',
+              child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-              ),
-              child: ExcludeSemantics(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '$number',
-                      style: TextStyle(
-                        fontWeight: selected || hasEvents
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                        color: selected ? colors.onPrimary : null,
-                      ),
+                onTap: () => setState(() {
+                  _selectedDay = day;
+                  _view = _CalendarView.day;
+                }),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? primary
+                        : hasEvents
+                        ? primary.withValues(alpha: isDark ? 0.16 : 0.1)
+                        : null,
+                    borderRadius: BorderRadius.circular(12),
+                    border: isToday && !selected
+                        ? Border.all(
+                            color: primary.withValues(alpha: 0.7),
+                            width: 1.2,
+                          )
+                        : null,
+                  ),
+                  child: ExcludeSemantics(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          '$number',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: selected || hasEvents || isToday
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: selected
+                                ? primaryOnFill
+                                : isToday
+                                ? primary
+                                : textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        if (hasEvents)
+                          Icon(
+                            Icons.circle,
+                            size: 5,
+                            color: selected ? primaryOnFill : primary,
+                          )
+                        else
+                          const SizedBox(height: 5),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    if (hasEvents)
-                      Icon(
-                        Icons.circle,
-                        size: 6,
-                        color: selected ? colors.onPrimary : colors.primary,
-                      )
-                    else
-                      const SizedBox(height: 6),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final userId = ref.watch(
       authControllerProvider.select((state) => state.user?.id),
     );
     if (userId == null) {
       return Scaffold(
-        backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? AppColors.darkBgMain
-            : AppColors.bgSoft,
+        backgroundColor: canvas,
         appBar: AppBar(
-          backgroundColor: Theme.of(context).brightness == Brightness.dark
-              ? AppColors.darkBgMain
-              : AppColors.bgSoft,
-          centerTitle: true,
-          title: const Text('Lịch học & Thời khóa biểu'),
+          backgroundColor: canvas,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          title: Text(
+            'Lịch học & Thời khóa biểu',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+              color: textPrimary,
+            ),
+          ),
         ),
-        body: const Center(child: Text('Vui lòng đăng nhập để xem lịch học.')),
+        body: Center(
+          child: Text(
+            'Vui lòng đăng nhập để xem lịch học.',
+            style: TextStyle(fontSize: 14, color: secondaryText),
+          ),
+        ),
       );
     }
 
     final provider = scheduleEventsProvider(userId);
     final periodLabel = _periodLabel;
     Widget loadError(String message) => Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(message),
-          TextButton(
-            onPressed: () => ref.invalidate(provider),
-            child: const Text('Thử lại'),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: secondaryText),
+            ),
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: () => ref.invalidate(provider),
+              style: TextButton.styleFrom(foregroundColor: primary),
+              child: const Text(
+                'Thử lại',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
       ),
     );
 
     return Scaffold(
-      backgroundColor: Theme.of(context).brightness == Brightness.dark
-          ? AppColors.darkBgMain
-          : AppColors.bgSoft,
+      backgroundColor: canvas,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? AppColors.darkBgMain
-            : AppColors.bgSoft,
-        centerTitle: true,
-        title: const Text('Lịch học & Thời khóa biểu'),
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          'Lịch học & Thời khóa biểu',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: textPrimary,
+          ),
+        ),
       ),
       body: Column(
         children: [
+          // View & Period Controller Card
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: PaperCard(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: borderColor),
+              ),
               child: Column(
                 children: [
-                  SegmentedButton<_CalendarView>(
-                    expandedInsets: EdgeInsets.zero,
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      selectedBackgroundColor: Theme.of(
-                        context,
-                      ).colorScheme.primary,
-                      selectedForegroundColor: Theme.of(
-                        context,
-                      ).colorScheme.onPrimary,
-                      textStyle: Theme.of(context).textTheme.labelLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    segments: [
-                      for (final view in _CalendarView.values)
-                        ButtonSegment(value: view, label: Text(view.label)),
-                    ],
-                    selected: {_view},
-                    onSelectionChanged: (selection) =>
-                        setState(() => _view = selection.single),
+                  _CalendarViewSegmentedBar(
+                    currentView: _view,
+                    trackColor: softFill,
+                    activeColor: surface,
+                    borderColor: borderColor,
+                    activeText: textPrimary,
+                    inactiveText: secondaryText,
+                    isDark: isDark,
+                    onSelect: (view) => setState(() => _view = view),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   Text(
                     periodLabel,
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                      color: textPrimary,
                     ),
                     semanticsLabel: '${_view.label} $periodLabel',
                   ),
+                  const SizedBox(height: 6),
                   Wrap(
                     alignment: WrapAlignment.center,
-                    spacing: 16,
+                    spacing: 10,
+                    runSpacing: 6,
                     children: [
                       TextButton.icon(
-                        icon: const Icon(Icons.chevron_left),
+                        style: TextButton.styleFrom(
+                          foregroundColor: primary,
+                          backgroundColor: softFill,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: const Icon(Icons.chevron_left_rounded, size: 18),
                         onPressed: () => _movePeriod(-1),
-                        label: Text('${_view.label} trước'),
+                        label: Text(
+                          '${_view.label} trước',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                       TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: primary,
+                          backgroundColor: softFill,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: const StadiumBorder(),
+                        ),
                         iconAlignment: IconAlignment.end,
-                        icon: const Icon(Icons.chevron_right),
+                        icon: const Icon(Icons.chevron_right_rounded, size: 18),
                         onPressed: () => _movePeriod(1),
-                        label: Text('${_view.label} sau'),
+                        label: Text(
+                          '${_view.label} sau',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -476,12 +662,15 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
               ),
             ),
           ),
+
+          // Calendar Body
           Expanded(
             child: ref
                 .watch(provider)
                 .when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
+                  loading: () => Center(
+                    child: CircularProgressIndicator(color: primary),
+                  ),
                   error: (_, _) => loadError('Không thể tải lịch học.'),
                   data: (result) => result.match(
                     (failure) => loadError(failure.message),
@@ -497,14 +686,44 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
                         _selectedDay,
                       );
                       if (dayEvents.isEmpty) {
-                        return const Center(
-                          child: Text('Không có sự kiện trong ngày này.'),
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: softFill,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    Icons.event_available_outlined,
+                                    size: 26,
+                                    color: primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Không có sự kiện trong ngày này.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         );
                       }
                       return ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                         itemCount: dayEvents.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) =>
                             _eventTile(context, userId, dayEvents[index]),
                       );
@@ -515,8 +734,10 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+        backgroundColor: primary,
+        foregroundColor: primaryOnFill,
+        elevation: 2,
+        shape: const StadiumBorder(),
         onPressed: () async {
           final addEvent = AddScheduleEvent(
             ref.read(scheduleRepositoryProvider),
@@ -541,8 +762,91 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
           );
           if (context.mounted && saved != null) ref.invalidate(provider);
         },
-        icon: const Icon(Icons.add),
-        label: const Text('Thêm sự kiện'),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text(
+          'Thêm sự kiện',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+}
+
+class _CalendarViewSegmentedBar extends StatelessWidget {
+  final _CalendarView currentView;
+  final Color trackColor;
+  final Color activeColor;
+  final Color borderColor;
+  final Color activeText;
+  final Color inactiveText;
+  final bool isDark;
+  final ValueChanged<_CalendarView> onSelect;
+
+  const _CalendarViewSegmentedBar({
+    required this.currentView,
+    required this.trackColor,
+    required this.activeColor,
+    required this.borderColor,
+    required this.activeText,
+    required this.inactiveText,
+    required this.isDark,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: trackColor,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor, width: 0.8),
+      ),
+      child: Row(
+        children: _CalendarView.values.map((view) {
+          final active = currentView == view;
+          return Expanded(
+            child: Semantics(
+              button: true,
+              selected: active,
+              label: view.label,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelect(view),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: active ? activeColor : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: active
+                        ? [
+                            BoxShadow(
+                              color: Colors.black
+                                  .withValues(alpha: isDark ? 0.28 : 0.07),
+                              blurRadius: 6,
+                              offset: const Offset(0, 1),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    view.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                      color: active ? activeText : inactiveText,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -693,7 +997,43 @@ class _EventFormState extends State<_EventForm> {
     });
   }
 
-  List<Widget> _metadataFields() {
+  InputDecoration _fieldDecoration({
+    required String labelText,
+    required Color fillColor,
+    required Color borderColor,
+    required Color primary,
+    required Color secondaryText,
+  }) {
+    return InputDecoration(
+      labelText: labelText,
+      labelStyle: TextStyle(fontSize: 13, color: secondaryText),
+      filled: true,
+      fillColor: fillColor,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: primary, width: 1.5),
+      ),
+    );
+  }
+
+  List<Widget> _metadataFields({
+    required Color surface,
+    required Color softFill,
+    required Color borderColor,
+    required Color primary,
+    required Color textPrimary,
+    required Color secondaryText,
+  }) {
     final icons = {
       ...scheduleEventIcons,
       if (!scheduleEventIcons.containsKey(_iconName))
@@ -712,7 +1052,14 @@ class _EventFormState extends State<_EventForm> {
         key: const ValueKey('schedule-event-title'),
         controller: _title,
         enabled: !_saving,
-        decoration: const InputDecoration(labelText: 'Tiêu đề'),
+        style: TextStyle(fontSize: 14, color: textPrimary),
+        decoration: _fieldDecoration(
+          labelText: 'Tiêu đề',
+          fillColor: softFill,
+          borderColor: borderColor,
+          primary: primary,
+          secondaryText: secondaryText,
+        ),
         textCapitalization: TextCapitalization.sentences,
       ),
       const SizedBox(height: 12),
@@ -720,7 +1067,14 @@ class _EventFormState extends State<_EventForm> {
         key: const ValueKey('schedule-event-notes'),
         controller: _notes,
         enabled: !_saving,
-        decoration: const InputDecoration(labelText: 'Ghi chú'),
+        style: TextStyle(fontSize: 14, color: textPrimary),
+        decoration: _fieldDecoration(
+          labelText: 'Ghi chú',
+          fillColor: softFill,
+          borderColor: borderColor,
+          primary: primary,
+          secondaryText: secondaryText,
+        ),
         textCapitalization: TextCapitalization.sentences,
         minLines: 2,
         maxLines: 4,
@@ -728,12 +1082,24 @@ class _EventFormState extends State<_EventForm> {
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
         initialValue: _iconName,
-        decoration: const InputDecoration(labelText: 'Biểu tượng'),
+        dropdownColor: surface,
+        style: TextStyle(fontSize: 14, color: textPrimary),
+        decoration: _fieldDecoration(
+          labelText: 'Biểu tượng',
+          fillColor: softFill,
+          borderColor: borderColor,
+          primary: primary,
+          secondaryText: secondaryText,
+        ),
         items: [
           for (final icon in icons.entries)
             DropdownMenuItem(
               value: icon.key,
-              child: _appearanceOption(Icon(icon.value.icon), icon.value.label),
+              child: _appearanceOption(
+                Icon(icon.value.icon, size: 18, color: primary),
+                icon.value.label,
+                textPrimary,
+              ),
             ),
         ],
         onChanged: _saving
@@ -745,7 +1111,15 @@ class _EventFormState extends State<_EventForm> {
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
         initialValue: _colorHex,
-        decoration: const InputDecoration(labelText: 'Màu sắc'),
+        dropdownColor: surface,
+        style: TextStyle(fontSize: 14, color: textPrimary),
+        decoration: _fieldDecoration(
+          labelText: 'Màu sắc',
+          fillColor: softFill,
+          borderColor: borderColor,
+          primary: primary,
+          secondaryText: secondaryText,
+        ),
         items: [
           for (final color in colors.entries)
             DropdownMenuItem(
@@ -753,10 +1127,11 @@ class _EventFormState extends State<_EventForm> {
               child: _appearanceOption(
                 Icon(
                   Icons.circle,
-                  size: 18,
+                  size: 16,
                   color: scheduleEventColor(color.key),
                 ),
                 color.value,
+                textPrimary,
               ),
             ),
         ],
@@ -769,188 +1144,370 @@ class _EventFormState extends State<_EventForm> {
     ];
   }
 
-  Widget _appearanceOption(Widget icon, String label) => Row(
+  Widget _appearanceOption(Widget icon, String label, Color textPrimary) => Row(
     mainAxisSize: MainAxisSize.min,
-    children: [icon, const SizedBox(width: 8), Text(label)],
+    children: [
+      icon,
+      const SizedBox(width: 8),
+      Text(label, style: TextStyle(fontSize: 14, color: textPrimary)),
+    ],
   );
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final dividerColor = textPrimary.withValues(alpha: 0.08);
+
     final error = _error;
     final end = _end;
     final isAdding = widget.initialEvent == null;
+
     return PopScope(
       canPop: !_saving && !_showSchedule,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _showSchedule && !_saving) _previousStep();
       },
       child: Scaffold(
-        backgroundColor: Theme.of(context).brightness == Brightness.dark
-            ? AppColors.darkBgMain
-            : AppColors.bgSoft,
+        backgroundColor: canvas,
         appBar: AppBar(
-          backgroundColor: Theme.of(context).brightness == Brightness.dark
-              ? AppColors.darkBgMain
-              : AppColors.bgSoft,
-          centerTitle: true,
+          backgroundColor: canvas,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
           title: Text(
             widget.initialEvent == null ? 'Thêm sự kiện' : 'Sửa sự kiện',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+              color: textPrimary,
+            ),
           ),
         ),
         body: ListView(
           key: ValueKey(_showSchedule),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             if (isAdding) ...[
               Text(
                 _showSchedule
                     ? 'Bước 2/2 · Ngày giờ và lời nhắc'
                     : 'Bước 1/2 · Thông tin sự kiện',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: textPrimary,
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: _showSchedule ? 1.0 : 0.5,
+                  minHeight: 6,
+                  backgroundColor: softFill,
+                  color: primary,
+                ),
+              ),
+              const SizedBox(height: 14),
             ],
             if (!_showSchedule)
-              PaperCard(
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: borderColor),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: _metadataFields(),
+                  children: _metadataFields(
+                    surface: surface,
+                    softFill: softFill,
+                    borderColor: borderColor,
+                    primary: primary,
+                    textPrimary: textPrimary,
+                    secondaryText: secondaryText,
+                  ),
                 ),
               ),
             if (!isAdding || _showSchedule) ...[
-              const SizedBox(height: 12),
-              PaperCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DropdownButtonFormField<ScheduleRepeat>(
-                      isExpanded: true,
-                      initialValue: _repeat,
-                      decoration: const InputDecoration(labelText: 'Lặp lại'),
-                      items: [
-                        for (final repeat in ScheduleRepeat.values)
-                          DropdownMenuItem(
-                            value: repeat,
-                            child: Text(repeat.label),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (repeat) {
-                              if (repeat != null) {
-                                setState(() => _repeat = repeat);
-                              }
-                            },
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<ScheduleReminder>(
-                      isExpanded: true,
-                      initialValue: _reminder,
-                      decoration: const InputDecoration(
-                        labelText: 'Nhắc trước',
-                      ),
-                      items: [
-                        for (final reminder in ScheduleReminder.values)
-                          DropdownMenuItem(
-                            value: reminder,
-                            child: Text(reminder.label),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (reminder) {
-                              if (reminder != null) {
-                                setState(() => _reminder = reminder);
-                              }
-                            },
-                    ),
-                    if ((widget.initialEvent?.repeat ?? ScheduleRepeat.none) !=
-                        ScheduleRepeat.none)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: Text(
-                          'Thay đổi áp dụng cho cả chuỗi. Form hiển thị ngày giờ của sự kiện gốc.',
+              if (!isAdding) const SizedBox(height: 14),
+              Material(
+                color: surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: borderColor),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<ScheduleRepeat>(
+                        isExpanded: true,
+                        initialValue: _repeat,
+                        dropdownColor: surface,
+                        style: TextStyle(fontSize: 14, color: textPrimary),
+                        decoration: _fieldDecoration(
+                          labelText: 'Lặp lại',
+                          fillColor: softFill,
+                          borderColor: borderColor,
+                          primary: primary,
+                          secondaryText: secondaryText,
                         ),
+                        items: [
+                          for (final repeat in ScheduleRepeat.values)
+                            DropdownMenuItem(
+                              value: repeat,
+                              child: Text(repeat.label),
+                            ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (repeat) {
+                                if (repeat != null) {
+                                  setState(() => _repeat = repeat);
+                                }
+                              },
                       ),
-                    ListTile(
-                      title: const Text('Bắt đầu'),
-                      subtitle: Text(_dateTimeFormat.format(_start)),
-                      trailing: const Icon(Icons.edit_calendar_outlined),
-                      onTap: _saving
-                          ? null
-                          : () async {
-                              final value = await _pickDateTime(_start);
-                              if (mounted && value != null) {
-                                setState(() => _start = value);
-                              }
-                            },
-                    ),
-                    ListTile(
-                      title: const Text('Kết thúc'),
-                      subtitle: Text(
-                        end == null ? 'Chưa có' : _dateTimeFormat.format(end),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<ScheduleReminder>(
+                        isExpanded: true,
+                        initialValue: _reminder,
+                        dropdownColor: surface,
+                        style: TextStyle(fontSize: 14, color: textPrimary),
+                        decoration: _fieldDecoration(
+                          labelText: 'Nhắc trước',
+                          fillColor: softFill,
+                          borderColor: borderColor,
+                          primary: primary,
+                          secondaryText: secondaryText,
+                        ),
+                        items: [
+                          for (final reminder in ScheduleReminder.values)
+                            DropdownMenuItem(
+                              value: reminder,
+                              child: Text(reminder.label),
+                            ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (reminder) {
+                                if (reminder != null) {
+                                  setState(() => _reminder = reminder);
+                                }
+                              },
                       ),
-                      trailing: const Icon(Icons.edit_calendar_outlined),
-                      onTap: _saving
-                          ? null
-                          : () async {
-                              final value = await _pickDateTime(
-                                end ?? _start.add(const Duration(hours: 1)),
-                              );
-                              if (mounted && value != null) {
-                                setState(() => _end = value);
-                              }
-                            },
-                    ),
-                  ],
+                      if ((widget.initialEvent?.repeat ??
+                              ScheduleRepeat.none) !=
+                          ScheduleRepeat.none)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: softFill,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Text(
+                              'Thay đổi áp dụng cho cả chuỗi. Form hiển thị ngày giờ của sự kiện gốc.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.4,
+                                color: secondaryText,
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      Divider(height: 1, thickness: 1, color: dividerColor),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Bắt đầu',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          _dateTimeFormat.format(_start),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: secondaryText,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.edit_calendar_outlined,
+                          size: 20,
+                          color: primary,
+                        ),
+                        onTap: _saving
+                            ? null
+                            : () async {
+                                final value = await _pickDateTime(_start);
+                                if (mounted && value != null) {
+                                  setState(() => _start = value);
+                                }
+                              },
+                      ),
+                      Divider(height: 1, thickness: 1, color: dividerColor),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Kết thúc',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          end == null ? 'Chưa có' : _dateTimeFormat.format(end),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: secondaryText,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.edit_calendar_outlined,
+                          size: 20,
+                          color: primary,
+                        ),
+                        onTap: _saving
+                            ? null
+                            : () async {
+                                final value = await _pickDateTime(
+                                  end ?? _start.add(const Duration(hours: 1)),
+                                );
+                                if (mounted && value != null) {
+                                  setState(() => _end = value);
+                                }
+                              },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
           ],
         ),
-        bottomNavigationBar: SafeArea(
-          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+            color: surface,
+            border: Border(top: BorderSide(color: borderColor, width: 0.8)),
+          ),
+          child: SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger.withValues(
+                            alpha: isDark ? 0.2 : 0.1,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.danger.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Text(
+                          error,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.danger,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              Row(
-                children: [
-                  if (_showSchedule) ...[
-                    TextButton(
-                      onPressed: _saving ? null : _previousStep,
-                      child: const Text('Quay lại'),
+                Row(
+                  children: [
+                    if (_showSchedule) ...[
+                      OutlinedButton(
+                        onPressed: _saving ? null : _previousStep,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: textPrimary,
+                          side: BorderSide(color: borderColor),
+                          minimumSize: const Size(92, 48),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text(
+                          'Quay lại',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: isAdding && !_showSchedule
+                          ? FilledButton(
+                              onPressed: _nextStep,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: primary,
+                                foregroundColor: primaryOnFill,
+                                minimumSize: const Size.fromHeight(48),
+                                shape: const StadiumBorder(),
+                              ),
+                              child: const Text(
+                                'Tiếp tục',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            )
+                          : FilledButton(
+                              onPressed: _saving ? null : _save,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: primary,
+                                foregroundColor: primaryOnFill,
+                                minimumSize: const Size.fromHeight(48),
+                                shape: const StadiumBorder(),
+                              ),
+                              child: Text(
+                                _saving ? 'Đang lưu…' : 'Lưu sự kiện',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                     ),
-                    const SizedBox(width: 8),
                   ],
-                  Expanded(
-                    child: isAdding && !_showSchedule
-                        ? FilledButton(
-                            onPressed: _nextStep,
-                            child: const Text('Tiếp tục'),
-                          )
-                        : FilledButton(
-                            onPressed: _saving ? null : _save,
-                            child: Text(_saving ? 'Đang lưu…' : 'Lưu sự kiện'),
-                          ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -5,13 +5,12 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/widgets/empty_state_view.dart';
-import '../../../../core/widgets/paper_card.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../controllers/profile_controller.dart';
 
-/// Màn hình 08.01, 08.16, 08.17 - Trang cá nhân (Hoạt động / Đã lưu / Ảnh).
+/// Trang cá nhân (Hoạt động / Đã lưu / Ảnh).
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -38,15 +37,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final dividerColor = textPrimary.withValues(alpha: 0.08);
+
     final l10n = AppStrings.of(context);
     final authUser = ref.watch(authControllerProvider).user;
     final state = ref.watch(profileControllerProvider);
     final bundle = state.bundle;
     final profile = bundle?.profile;
 
-    final fullName = profile?.fullName ?? authUser?.fullName ?? 'Sinh viên CapGo';
+    final fullName =
+        profile?.fullName ?? authUser?.fullName ?? 'Sinh viên CapGo';
     final username = profile?.username ?? authUser?.username ?? 'capgo';
-    final bio = profile?.bio ?? authUser?.bio ?? 'Học cùng nhau, tiến bộ mỗi ngày.';
+    final bio =
+        profile?.bio ?? authUser?.bio ?? 'Học cùng nhau, tiến bộ mỗi ngày.';
     final studentId = profile?.studentId ?? authUser?.studentId ?? 'SV240001';
     final className = profile?.className ?? authUser?.className ?? 'CNTT 24A';
     final major = profile?.major ?? 'Công nghệ thông tin';
@@ -60,155 +74,244 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     final gallery = bundle?.galleryImages ?? const [];
 
     return Scaffold(
+      backgroundColor: canvas,
       appBar: AppBar(
-        title: Text(l10n.profileTitle),
-        actions: [
-          IconButton(
-            tooltip: l10n.settingsTitle,
-            onPressed: () => context.push('/profile/settings'),
-            icon: const Icon(Icons.settings_outlined),
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          l10n.profileTitle,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: textPrimary,
           ),
+        ),
+        actions: [
+          _HeaderCircleButton(
+            tooltip: l10n.settingsTitle,
+            icon: Icons.settings_outlined,
+            surface: surface,
+            borderColor: borderColor,
+            iconColor: textPrimary,
+            onTap: () => context.push('/profile/settings'),
+          ),
+          const SizedBox(width: 16),
         ],
       ),
       body: RefreshIndicator(
+        color: primary,
         onRefresh: () =>
             ref.read(profileControllerProvider.notifier).loadBundle(),
         child: NestedScrollView(
           headerSliverBuilder: (_, _) => [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Column(
-                  children: [
-                    PaperCard(
-                      child: Column(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              GestureDetector(
-                                onTap: () => context.push('/profile/edit'),
-                                child: UserAvatar(
-                                  avatarUrl: avatarUrl,
-                                  fallbackName: fullName,
-                                  radius: 32,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      fullName,
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    Text(
-                                      '@$username',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: isDark
-                                            ? AppColors.darkTextSecondary
-                                            : AppColors.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? AppColors.darkSurfaceElevated
-                                            : AppColors.bgWarm,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        '$studentId · $className',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: isDark
-                                              ? AppColors.darkPrimary
-                                              : AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              bio,
-                              style: const TextStyle(fontSize: 13),
+                          GestureDetector(
+                            onTap: () => context.push('/profile/edit'),
+                            child: UserAvatar(
+                              avatarUrl: avatarUrl,
+                              fallbackName: fullName,
+                              radius: 33,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              '$university · $major ($cohort)',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark
-                                    ? AppColors.darkTextSecondary
-                                    : AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                          const Divider(height: 20),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
-                            children: [
-                              _StatColumn(
-                                label: l10n.isEnglish ? 'Posts' : 'Bài viết',
-                                value: '${stats.postsCount}',
-                              ),
-                              _StatColumn(
-                                label: l10n.isEnglish ? 'Friends' : 'Bạn bè',
-                                value: '${stats.friendsCount}',
-                              ),
-                              _StatColumn(
-                                label: l10n.isEnglish ? 'Groups' : 'Nhóm',
-                                value: '${stats.groupsCount}',
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: ElevatedButton.icon(
-                                  onPressed: () => context.push('/profile/edit'),
-                                  icon: const Icon(Icons.edit_outlined, size: 18),
-                                  label: Text(l10n.editProfile),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: () =>
-                                      context.push('/profile/privacy-security'),
-                                  icon: const Icon(Icons.shield_outlined,
-                                      size: 18),
-                                  label: Text(
-                                    l10n.isEnglish ? 'Privacy' : 'Bảo mật',
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  fullName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.2,
+                                    color: textPrimary,
                                   ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  '@$username',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                                const SizedBox(height: 7),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: primary.withValues(
+                                      alpha: isDark ? 0.18 : 0.12,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '$studentId · $className',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 14),
+                      Text(
+                        bio,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.45,
+                          color: textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.school_outlined,
+                            size: 15,
+                            color: secondaryText,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '$university · $major ($cohort)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: secondaryText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        decoration: BoxDecoration(
+                          color: softFill,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _StatColumn(
+                                label: l10n.isEnglish ? 'Posts' : 'Bài viết',
+                                value: '${stats.postsCount}',
+                                textPrimary: textPrimary,
+                                secondaryText: secondaryText,
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 26,
+                              color: borderColor,
+                            ),
+                            Expanded(
+                              child: _StatColumn(
+                                label: l10n.isEnglish ? 'Friends' : 'Bạn bè',
+                                value: '${stats.friendsCount}',
+                                textPrimary: textPrimary,
+                                secondaryText: secondaryText,
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 26,
+                              color: borderColor,
+                            ),
+                            Expanded(
+                              child: _StatColumn(
+                                label: l10n.isEnglish ? 'Groups' : 'Nhóm',
+                                value: '${stats.groupsCount}',
+                                textPrimary: textPrimary,
+                                secondaryText: secondaryText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: () => context.push('/profile/edit'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: primary,
+                                foregroundColor: primaryOnFill,
+                                minimumSize: const Size(0, 42),
+                                shape: const StadiumBorder(),
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 17),
+                              label: Text(
+                                l10n.editProfile,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  context.push('/profile/privacy-security'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: textPrimary,
+                                side: BorderSide(color: borderColor),
+                                minimumSize: const Size(0, 42),
+                                shape: const StadiumBorder(),
+                              ),
+                              icon:
+                                  const Icon(Icons.shield_outlined, size: 17),
+                              label: Text(
+                                l10n.isEnglish ? 'Privacy' : 'Bảo mật',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -217,13 +320,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               delegate: _TabHeaderDelegate(
                 TabBar(
                   controller: _tabController,
+                  labelColor: primary,
+                  unselectedLabelColor: secondaryText,
+                  indicatorColor: primary,
+                  indicatorWeight: 2.5,
+                  dividerColor: Colors.transparent,
+                  labelStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                   tabs: [
                     Tab(text: l10n.isEnglish ? 'Activity' : 'Hoạt động'),
                     Tab(text: l10n.isEnglish ? 'Saved' : 'Đã lưu'),
                     Tab(text: l10n.isEnglish ? 'Photos' : 'Ảnh'),
                   ],
                 ),
-                isDark ? AppColors.darkBgMain : AppColors.bgMain,
+                canvas,
+                borderColor,
               ),
             ),
           ],
@@ -245,39 +362,65 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       onAction: () => context.push('/feed/create'),
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
                       itemCount: posts.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (_, i) {
                         final p = posts[i];
-                        return PaperCard(
-                          onTap: () => context.push('/feed/comments/${p.id}'),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                p.topic,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark
-                                      ? AppColors.darkPrimary
-                                      : AppColors.primary,
-                                ),
+                        return Material(
+                          color: surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(color: borderColor),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => context.push('/feed/comments/${p.id}'),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: primary.withValues(
+                                        alpha: isDark ? 0.18 : 0.12,
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      p.topic,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: primary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    p.content,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      height: 1.45,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    '${p.likesCount} thích · ${p.commentsCount} bình luận',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: secondaryText,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(p.content),
-                              const SizedBox(height: 8),
-                              Text(
-                                '${p.likesCount} thích · ${p.commentsCount} bình luận',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: isDark
-                                      ? AppColors.darkTextSecondary
-                                      : AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         );
                       },
@@ -293,32 +436,83 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       subtitle: l10n.isEnglish
                           ? 'Open Saved Library to add study links or documents.'
                           : 'Mở kho nội dung đã lưu để ghim tài liệu và liên kết học tập.',
-                      actionLabel: l10n.isEnglish ? 'Open library' : 'Mở kho lưu',
+                      actionLabel:
+                          l10n.isEnglish ? 'Open library' : 'Mở kho lưu',
                       onAction: () => context.push('/profile/saved'),
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       itemCount: saved.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        thickness: 1,
+                        indent: 68,
+                        endIndent: 16,
+                        color: dividerColor,
+                      ),
                       itemBuilder: (_, i) {
                         final item = saved[i];
-                        return PaperCard(
+                        return InkWell(
                           onTap: () => context.push('/profile/saved'),
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              Icons.bookmark_rounded,
-                              color: AppColors.primary,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 11,
                             ),
-                            title: Text(
-                              item.title,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            subtitle: Text(
-                              item.subtitle.isNotEmpty
-                                  ? item.subtitle
-                                  : item.itemType,
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: softFill,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    Icons.bookmark_rounded,
+                                    size: 20,
+                                    color: primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                          color: textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        item.subtitle.isNotEmpty
+                                            ? item.subtitle
+                                            : item.itemType,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: secondaryText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: secondaryText,
+                                ),
+                              ],
                             ),
                           ),
                         );
@@ -351,8 +545,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                             src,
                             fit: BoxFit.cover,
                             errorWidget: Container(
-                              color: AppColors.bgWarm,
-                              child: const Icon(Icons.image_outlined),
+                              color: softFill,
+                              alignment: Alignment.center,
+                              child: Icon(
+                                Icons.image_outlined,
+                                color: secondaryText,
+                              ),
                             ),
                           ),
                         );
@@ -366,23 +564,79 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   }
 }
 
+class _HeaderCircleButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final Color surface;
+  final Color borderColor;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  const _HeaderCircleButton({
+    required this.tooltip,
+    required this.icon,
+    required this.surface,
+    required this.borderColor,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: surface,
+        shape: CircleBorder(
+          side: BorderSide(color: borderColor, width: 1),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 38,
+            height: 38,
+            child: Icon(icon, size: 19, color: iconColor),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _StatColumn extends StatelessWidget {
   final String label;
   final String value;
+  final Color textPrimary;
+  final Color secondaryText;
 
-  const _StatColumn({required this.label, required this.value});
+  const _StatColumn({
+    required this.label,
+    required this.value,
+    required this.textPrimary,
+    required this.secondaryText,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           value,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w800,
+            color: textPrimary,
+          ),
         ),
+        const SizedBox(height: 2),
         Text(
           label,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          style: TextStyle(
+            fontSize: 11.5,
+            color: secondaryText,
+          ),
         ),
       ],
     );
@@ -392,8 +646,9 @@ class _StatColumn extends StatelessWidget {
 class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
   final TabBar tabBar;
   final Color bgColor;
+  final Color borderColor;
 
-  _TabHeaderDelegate(this.tabBar, this.bgColor);
+  _TabHeaderDelegate(this.tabBar, this.bgColor, this.borderColor);
 
   @override
   double get minExtent => tabBar.preferredSize.height;
@@ -407,10 +662,20 @@ class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return Material(color: bgColor, child: tabBar);
+    return Container(
+      decoration: BoxDecoration(
+        color: bgColor,
+        border: Border(
+          bottom: BorderSide(color: borderColor, width: 0.8),
+        ),
+      ),
+      child: tabBar,
+    );
   }
 
   @override
   bool shouldRebuild(covariant _TabHeaderDelegate oldDelegate) =>
-      oldDelegate.bgColor != bgColor || oldDelegate.tabBar != tabBar;
+      oldDelegate.bgColor != bgColor ||
+      oldDelegate.borderColor != borderColor ||
+      oldDelegate.tabBar != tabBar;
 }

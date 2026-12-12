@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/study_deadline.dart';
@@ -20,6 +21,7 @@ class StudyDeadlinesScreen extends ConsumerStatefulWidget {
 }
 
 class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
+  final _searchCtrl = TextEditingController();
   late DeadlineWeek _week;
   bool _showAll = false;
   String _query = '';
@@ -32,93 +34,272 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
   }
 
   @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  InputDecoration _fieldDecoration({
+    required String labelText,
+    required Color fillColor,
+    required Color borderColor,
+    required Color primary,
+    required Color secondaryText,
+    Widget? prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: labelText,
+      labelStyle: TextStyle(fontSize: 13, color: secondaryText),
+      filled: true,
+      fillColor: fillColor,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      prefixIcon: prefixIcon,
+      suffixIcon: suffixIcon,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: primary, width: 1.5),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final hintText = isDark ? const Color(0xFF87796E) : AppColors.textHint;
+
     final userId = ref.watch(
       authControllerProvider.select((state) => state.user?.id),
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Deadline & bài tập')),
+      backgroundColor: canvas,
+      appBar: AppBar(
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          'Deadline & bài tập',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: textPrimary,
+          ),
+        ),
+      ),
       body: userId == null
-          ? const Center(child: Text('Đăng nhập để xem deadline.'))
+          ? Center(
+              child: Text(
+                'Đăng nhập để xem deadline.',
+                style: TextStyle(fontSize: 14, color: secondaryText),
+              ),
+            )
           : Column(
               children: [
+                // Filter & Week Control Card
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SegmentedButton<bool>(
-                        segments: const [
-                          ButtonSegment(value: false, label: Text('Theo tuần')),
-                          ButtonSegment(
-                            value: true,
-                            label: Text('Tất cả deadline'),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _DeadlineModeSegmentedBar(
+                          showAll: _showAll,
+                          trackColor: softFill,
+                          activeColor: surface,
+                          borderColor: borderColor,
+                          activeText: textPrimary,
+                          inactiveText: secondaryText,
+                          isDark: isDark,
+                          onSelect: (value) => setState(() => _showAll = value),
+                        ),
+                        if (!_showAll) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            '${DateFormat('dd/MM/yyyy').format(_week.start)} – '
+                            '${DateFormat('dd/MM/yyyy').format(_week.sunday)}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: primary,
+                                  backgroundColor: softFill,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: const StadiumBorder(),
+                                ),
+                                icon: const Icon(
+                                  Icons.chevron_left_rounded,
+                                  size: 18,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _week = _week.shift(-1)),
+                                label: const Text(
+                                  'Tuần trước',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: primary,
+                                  backgroundColor: softFill,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: const StadiumBorder(),
+                                ),
+                                iconAlignment: IconAlignment.end,
+                                icon: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _week = _week.shift(1)),
+                                label: const Text(
+                                  'Tuần sau',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
-                        selected: {_showAll},
-                        onSelectionChanged: (value) =>
-                            setState(() => _showAll = value.single),
-                      ),
-                      if (!_showAll) ...[
                         const SizedBox(height: 12),
-                        Text(
-                          '${DateFormat('dd/MM/yyyy').format(_week.start)} – '
-                          '${DateFormat('dd/MM/yyyy').format(_week.sunday)}',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => _week = _week.shift(-1)),
-                              child: const Text('Tuần trước'),
+                        TextField(
+                          controller: _searchCtrl,
+                          style: TextStyle(fontSize: 13.5, color: textPrimary),
+                          decoration: _fieldDecoration(
+                            labelText: 'Tìm theo tên bài',
+                            fillColor: softFill,
+                            borderColor: borderColor,
+                            primary: primary,
+                            secondaryText: secondaryText,
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              size: 19,
+                              color: hintText,
                             ),
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => _week = _week.shift(1)),
-                              child: const Text('Tuần sau'),
-                            ),
-                          ],
+                            suffixIcon: _query.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Xóa tìm kiếm',
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      size: 17,
+                                      color: secondaryText,
+                                    ),
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() => _query = '');
+                                    },
+                                  ),
+                          ),
+                          onChanged: (value) => setState(() => _query = value),
                         ),
-                      ],
-                      const SizedBox(height: 8),
-                      TextField(
-                        decoration: const InputDecoration(
-                          labelText: 'Tìm theo tên bài',
-                          prefixIcon: Icon(Icons.search),
-                        ),
-                        onChanged: (value) => setState(() => _query = value),
-                      ),
-                      const SizedBox(height: 8),
-                      InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'Trạng thái',
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<DeadlineStatus>(
-                            isExpanded: true,
-                            isDense: true,
-                            value: _status,
-                            hint: const Text('Tất cả'),
-                            items: [
-                              const DropdownMenuItem(child: Text('Tất cả')),
-                              for (final status in DeadlineStatus.values)
-                                DropdownMenuItem(
-                                  value: status,
-                                  child: Text(status.label),
+                        const SizedBox(height: 10),
+                        InputDecorator(
+                          decoration: _fieldDecoration(
+                            labelText: 'Trạng thái',
+                            fillColor: softFill,
+                            borderColor: borderColor,
+                            primary: primary,
+                            secondaryText: secondaryText,
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<DeadlineStatus>(
+                              isExpanded: true,
+                              isDense: true,
+                              dropdownColor: surface,
+                              iconEnabledColor: primary,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: textPrimary,
+                              ),
+                              value: _status,
+                              hint: Text(
+                                'Tất cả',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: secondaryText,
                                 ),
-                            ],
-                            onChanged: (value) =>
-                                setState(() => _status = value),
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                  child: Text(
+                                    'Tất cả',
+                                    style: TextStyle(color: textPrimary),
+                                  ),
+                                ),
+                                for (final status in DeadlineStatus.values)
+                                  DropdownMenuItem(
+                                    value: status,
+                                    child: Text(
+                                      status.label,
+                                      style: TextStyle(color: textPrimary),
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (value) =>
+                                  setState(() => _status = value),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
+
+                // Deadlines List
                 Expanded(child: _buildList(userId)),
               ],
             ),
@@ -126,6 +307,9 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
   }
 
   Widget _buildList(String userId) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+
     final provider = studyDeadlinesProvider(userId);
     Widget errorView() => EmptyStateView(
       icon: Icons.error_outline,
@@ -138,7 +322,9 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
     return ref
         .watch(provider)
         .when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => Center(
+            child: CircularProgressIndicator(color: primary),
+          ),
           error: (_, _) => errorView(),
           data: (result) => result.match(
             (_) => errorView(),
@@ -183,11 +369,101 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       itemCount: visible.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) =>
           StudyDeadlineTile(userId: userId, deadline: visible[index], now: now),
+    );
+  }
+}
+
+class _DeadlineModeSegmentedBar extends StatelessWidget {
+  final bool showAll;
+  final Color trackColor;
+  final Color activeColor;
+  final Color borderColor;
+  final Color activeText;
+  final Color inactiveText;
+  final bool isDark;
+  final ValueChanged<bool> onSelect;
+
+  const _DeadlineModeSegmentedBar({
+    required this.showAll,
+    required this.trackColor,
+    required this.activeColor,
+    required this.borderColor,
+    required this.activeText,
+    required this.inactiveText,
+    required this.isDark,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      (false, 'Theo tuần'),
+      (true, 'Tất cả deadline'),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: trackColor,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor, width: 0.8),
+      ),
+      child: Row(
+        children: items.map((entry) {
+          final active = showAll == entry.$1;
+          return Expanded(
+            child: Semantics(
+              button: true,
+              selected: active,
+              label: entry.$2,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelect(entry.$1),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: active ? activeColor : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: active
+                        ? [
+                            BoxShadow(
+                              color: Colors.black
+                                  .withValues(alpha: isDark ? 0.28 : 0.07),
+                              blurRadius: 6,
+                              offset: const Offset(0, 1),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    entry.$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                      color: active ? activeText : inactiveText,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 }

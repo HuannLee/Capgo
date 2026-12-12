@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/pomodoro.dart';
 import '../providers/practice_providers.dart';
@@ -28,14 +27,37 @@ class SelfStudyAccountScope extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final userId = ref.watch(
       authControllerProvider.select((auth) => auth.user?.id),
     );
     if (userId == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Tự học')),
-        body: const Center(
-          child: Text('Đăng nhập để sử dụng tiện ích tự học.'),
+        backgroundColor: canvas,
+        appBar: AppBar(
+          backgroundColor: canvas,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          title: Text(
+            'Tự học',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: textPrimary,
+            ),
+          ),
+        ),
+        body: Center(
+          child: Text(
+            'Đăng nhập để sử dụng tiện ích tự học.',
+            style: TextStyle(fontSize: 14, color: secondaryText),
+          ),
         ),
       );
     }
@@ -51,25 +73,77 @@ class SelfStudyScreen extends ConsumerWidget {
   final String userId;
 
   Future<void> _addGoal(BuildContext context, WidgetRef ref) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final form = GlobalKey<FormState>();
     String title = '';
     final entered = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Thêm mục tiêu tự học'),
-        content: Form(
-          key: form,
-          child: TextFormField(
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Tên mục tiêu'),
-            onChanged: (value) => title = value.trim(),
-            validator: (_) => title.isEmpty ? 'Nhập tên mục tiêu.' : null,
+        backgroundColor: surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: borderColor),
+        ),
+        title: Text(
+          'Thêm mục tiêu tự học',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: textPrimary,
+          ),
+        ),
+        content: SingleChildScrollView(
+          child: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              style: TextStyle(fontSize: 14, color: textPrimary),
+              decoration: InputDecoration(
+                labelText: 'Tên mục tiêu',
+                labelStyle: TextStyle(fontSize: 13, color: secondaryText),
+                filled: true,
+                fillColor: softFill,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 13,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: primary, width: 1.5),
+                ),
+              ),
+              onChanged: (value) => title = value.trim(),
+              validator: (_) => title.isEmpty ? 'Nhập tên mục tiêu.' : null,
+            ),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Hủy'),
+            style: TextButton.styleFrom(foregroundColor: secondaryText),
+            child: const Text(
+              'Hủy',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
           FilledButton(
             onPressed: () {
@@ -77,7 +151,15 @@ class SelfStudyScreen extends ConsumerWidget {
                 Navigator.pop(dialogContext, title);
               }
             },
-            child: const Text('Lưu mục tiêu'),
+            style: FilledButton.styleFrom(
+              backgroundColor: primary,
+              foregroundColor: primaryOnFill,
+              shape: const StadiumBorder(),
+            ),
+            child: const Text(
+              'Lưu mục tiêu',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
@@ -97,6 +179,18 @@ class SelfStudyScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final now = DateTime.now();
     final today = studyDay(now);
     final monday = shiftStudyDay(today, DateTime.monday - now.weekday);
@@ -106,32 +200,75 @@ class SelfStudyScreen extends ConsumerWidget {
     final statistics = ref
         .watch(sessionsProvider)
         .whenData(FocusStatistics.new);
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final muted = dark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final background = dark ? AppColors.darkBgMain : AppColors.bgSoft;
-    final surface = dark ? AppColors.darkSurface : AppColors.bgMain;
+
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: canvas,
       appBar: AppBar(
-        centerTitle: true,
-        backgroundColor: background,
-        title: const Text('Tổng quan tự học'),
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          'Tổng quan tự học',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: textPrimary,
+          ),
+        ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         children: [
-          Text(
-            '${date.format(monday)} – ${DateFormat('dd/MM/yyyy').format(sunday)}',
-            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 13.5,
+                color: secondaryText,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${date.format(monday)} – ${DateFormat('dd/MM/yyyy').format(sunday)}',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: secondaryText,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           statistics.when(
-            loading: () => const PaperCard(child: LinearProgressIndicator()),
-            error: (_, _) => PaperCard(
+            loading: () => Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: borderColor),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  color: primary,
+                  backgroundColor: softFill,
+                ),
+              ),
+            ),
+            error: (_, _) => Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: borderColor),
+              ),
               child: TextButton(
                 onPressed: () => ref.invalidate(sessionsProvider),
-                child: const Text('Không tải được phiên học. Thử lại'),
+                style: TextButton.styleFrom(foregroundColor: primary),
+                child: const Text(
+                  'Không tải được phiên học. Thử lại',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
             data: (stats) => _WeeklyOverview(
@@ -142,19 +279,43 @@ class SelfStudyScreen extends ConsumerWidget {
               streak: stats.streak(now),
             ),
           ),
+
           const SizedBox(height: 20),
-          Text('Việc ưu tiên', style: _sectionTitle(theme)),
-          const SizedBox(height: 8),
+
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              'Việc ưu tiên',
+              style: _sectionTitle(textPrimary),
+            ),
+          ),
           _PriorityCard(
             userId: userId,
             now: now,
             onAdd: () => _addGoal(context, ref),
           ),
+
           const SizedBox(height: 16),
-          _StudyTools(userId: userId, now: now, surface: surface),
-          const SizedBox(height: 16),
-          PaperCard(
-            backgroundColor: surface,
+
+          _StudyTools(
+            userId: userId,
+            now: now,
+            surface: surface,
+            softFill: softFill,
+            borderColor: borderColor,
+            primary: primary,
+            textPrimary: textPrimary,
+          ),
+
+          const SizedBox(height: 18),
+
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -163,14 +324,23 @@ class SelfStudyScreen extends ConsumerWidget {
                     Expanded(
                       child: Text(
                         'Nhịp học trong tuần',
-                        style: _sectionTitle(theme),
+                        style: _sectionTitle(textPrimary),
                       ),
                     ),
                     TextButton(
                       key: const ValueKey('overview-report'),
                       style: TextButton.styleFrom(
-                        padding: const EdgeInsets.only(left: 8),
-                        textStyle: const TextStyle(fontSize: 12),
+                        foregroundColor: primary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       onPressed: () =>
                           openSelfStudy(context, FocusReportScreen.new),
@@ -178,28 +348,38 @@ class SelfStudyScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
                 statistics.when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (_, _) => const Text('Không tải được biểu đồ.'),
+                  loading: () => ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      color: primary,
+                      backgroundColor: softFill,
+                    ),
+                  ),
+                  error: (_, _) => Text(
+                    'Không tải được biểu đồ.',
+                    style: TextStyle(fontSize: 13, color: secondaryText),
+                  ),
                   data: (stats) {
                     final durations = _weekDurations(stats, monday);
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 8),
                         _FocusBars(
                           start: monday,
                           today: today,
                           daily: durations,
-                          labelColor: muted,
+                          labelColor: secondaryText,
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                         Text(
                           durations.every((day) => day == Duration.zero)
                               ? 'Chưa có phiên học trong khoảng này.'
                               : _todaySummary(stats, today),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: muted,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: secondaryText,
                           ),
                         ),
                       ],
@@ -218,8 +398,12 @@ class SelfStudyScreen extends ConsumerWidget {
 List<Duration> _weekDurations(FocusStatistics stats, DateTime monday) =>
     List.generate(7, (i) => stats.on(shiftStudyDay(monday, i)));
 
-TextStyle? _sectionTitle(ThemeData theme) => theme.textTheme.titleMedium
-    ?.copyWith(fontWeight: FontWeight.w700, fontSize: 16);
+TextStyle _sectionTitle(Color color) => TextStyle(
+      fontWeight: FontWeight.w800,
+      fontSize: 15.5,
+      letterSpacing: -0.2,
+      color: color,
+    );
 
 class _WeeklyOverview extends StatelessWidget {
   const _WeeklyOverview({required this.total, required this.streak});
@@ -228,37 +412,62 @@ class _WeeklyOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final muted = dark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    return PaperCard(
-      backgroundColor: dark ? AppColors.darkSurfaceElevated : AppColors.bgWarm,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final warmFill =
+        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: warmFill,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: borderColor),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Tuần này', style: _sectionTitle(theme)),
+          Text('Tuần này', style: _sectionTitle(textPrimary)),
           const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _StudyMetric(
-                  value: _weeklyMetric(total),
-                  label: 'Thời gian đã học',
-                  color: theme.colorScheme.primary,
-                  muted: muted,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _StudyMetric(
+                    value: _weeklyMetric(total),
+                    label: 'Thời gian đã học',
+                    color: primary,
+                    muted: secondaryText,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _StudyMetric(
-                  value: '$streak ngày',
-                  label: 'Học liên tiếp',
-                  color: dark ? AppColors.sage : AppColors.success,
-                  muted: muted,
+                Container(
+                  width: 1,
+                  height: 36,
+                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                  color: borderColor,
                 ),
-              ),
-            ],
+                Expanded(
+                  child: _StudyMetric(
+                    value: '$streak ngày',
+                    label: 'Học liên tiếp',
+                    color: isDark ? AppColors.sage : AppColors.success,
+                    muted: secondaryText,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -280,20 +489,27 @@ class _StudyMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           value,
-          style: theme.textTheme.headlineSmall?.copyWith(
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
             color: color,
             fontWeight: FontWeight.w800,
-            fontSize: 25,
+            fontSize: 23,
+            letterSpacing: -0.4,
           ),
         ),
         const SizedBox(height: 3),
-        Text(label, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, color: muted),
+        ),
       ],
     );
   }
@@ -340,6 +556,18 @@ class _PriorityCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final goalsProvider = studyGoalsProvider(userId);
     final plansProvider = reviewPlansProvider(userId);
     final goals = ref.watch(goalsProvider);
@@ -358,19 +586,42 @@ class _PriorityCard extends ConsumerWidget {
     ]..sort((a, b) => a.examTime.compareTo(b.examTime));
     final topic = plannedTopics.firstOrNull;
     final title = personalGoal ?? topic?.title;
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
+
     if (title == null && (goals.isLoading || plans.isLoading)) {
-      return const PaperCard(child: LinearProgressIndicator());
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            color: primary,
+            backgroundColor: softFill,
+          ),
+        ),
+      );
     }
     if (title == null && (goals.hasError || plans.hasError)) {
-      return PaperCard(
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor),
+        ),
         child: TextButton(
           onPressed: () {
             ref.invalidate(goalsProvider);
             ref.invalidate(plansProvider);
           },
-          child: const Text('Không tải được mục tiêu. Thử lại'),
+          style: TextButton.styleFrom(foregroundColor: primary),
+          child: const Text(
+            'Không tải được mục tiêu. Thử lại',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
         ),
       );
     }
@@ -379,39 +630,53 @@ class _PriorityCard extends ConsumerWidget {
         : personalGoal != null
         ? 'Mục tiêu tự học'
         : topic!.course;
-    return PaperCard(
-      backgroundColor: dark ? AppColors.darkSurface : AppColors.bgMain,
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
-                  color: dark
-                      ? AppColors.darkSurfaceElevated
-                      : AppColors.bgWarm,
+                  color: softFill,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: borderColor, width: 0.8),
                 ),
-                child: Icon(
-                  Icons.flag_outlined,
-                  color: theme.colorScheme.primary,
-                ),
+                alignment: Alignment.center,
+                child: Icon(Icons.flag_outlined, size: 20, color: primary),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (title != null) Text(title, style: _sectionTitle(theme)),
+                    if (title != null)
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: textPrimary,
+                        ),
+                      ),
                     Text(
                       subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: dark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.textSecondary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: secondaryText,
                       ),
                     ),
                   ],
@@ -419,10 +684,13 @@ class _PriorityCard extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           FilledButton.icon(
             style: FilledButton.styleFrom(
+              backgroundColor: primary,
+              foregroundColor: primaryOnFill,
               minimumSize: const Size.fromHeight(46),
+              shape: const StadiumBorder(),
             ),
             onPressed: title == null
                 ? onAdd
@@ -433,8 +701,17 @@ class _PriorityCard extends ConsumerWidget {
                       goalTitle: userId == this.userId ? title : null,
                     ),
                   ),
-            icon: Icon(title == null ? Icons.add : Icons.play_arrow_rounded),
-            label: Text(title == null ? 'Thêm mục tiêu' : 'Bắt đầu tập trung'),
+            icon: Icon(
+              title == null ? Icons.add_rounded : Icons.play_arrow_rounded,
+              size: 19,
+            ),
+            label: Text(
+              title == null ? 'Thêm mục tiêu' : 'Bắt đầu tập trung',
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -447,10 +724,18 @@ class _StudyTools extends ConsumerWidget {
     required this.userId,
     required this.now,
     required this.surface,
+    required this.softFill,
+    required this.borderColor,
+    required this.primary,
+    required this.textPrimary,
   });
   final String userId;
   final DateTime now;
   final Color surface;
+  final Color softFill;
+  final Color borderColor;
+  final Color primary;
+  final Color textPrimary;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -513,34 +798,61 @@ class _StudyTools extends ConsumerWidget {
     Widget Function({required String userId}) builder, {
     String? detail,
   }) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    return PaperCard(
-      backgroundColor: surface,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      onTap: () => openSelfStudy(context, builder),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 21, color: theme.colorScheme.primary),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            if (detail != null)
-              Text(
-                detail,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: dark ? AppColors.sage : AppColors.success,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: borderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => openSelfStudy(context, builder),
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 72),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: softFill,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 20, color: primary),
                 ),
-              ),
-          ],
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
+                if (detail != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? AppColors.sage : AppColors.success,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -561,6 +873,18 @@ class _FocusReportScreenState extends ConsumerState<FocusReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final now = DateTime.now();
     final monday = shiftStudyDay(studyDay(now), DateTime.monday - now.weekday);
     final start = _monthly
@@ -568,71 +892,162 @@ class _FocusReportScreenState extends ConsumerState<FocusReportScreen> {
         : shiftStudyDay(monday, 7 * _offset);
     final days = _monthly ? DateTime(start.year, start.month + 1, 0).day : 7;
     final format = DateFormat('dd/MM/yyyy');
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final background = dark ? AppColors.darkBgMain : AppColors.bgSoft;
-    final surface = dark ? AppColors.darkSurface : AppColors.bgMain;
+
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: canvas,
       appBar: AppBar(
-        centerTitle: true,
-        backgroundColor: background,
-        title: const Text('Báo cáo tập trung'),
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          'Báo cáo tập trung',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: textPrimary,
+          ),
+        ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
-          PaperCard(
-            backgroundColor: surface,
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor),
+            ),
             child: Column(
               children: [
-                Center(
-                  child: SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Tuần')),
-                      ButtonSegment(value: true, label: Text('Tháng')),
+                // Pill Segmented Bar (Tuần / Tháng)
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: softFill,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: borderColor, width: 0.8),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final entry in const [
+                        (false, 'Tuần'),
+                        (true, 'Tháng'),
+                      ])
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() {
+                              _monthly = entry.$1;
+                              _offset = 0;
+                            }),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOut,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: _monthly == entry.$1
+                                    ? surface
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(999),
+                                boxShadow: _monthly == entry.$1
+                                    ? [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: isDark ? 0.28 : 0.07,
+                                          ),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                entry.$2,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: _monthly == entry.$1
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: _monthly == entry.$1
+                                      ? textPrimary
+                                      : secondaryText,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
-                    selected: {_monthly},
-                    onSelectionChanged: (selection) => setState(() {
-                      _monthly = selection.single;
-                      _offset = 0;
-                    }),
                   ),
                 ),
+                const SizedBox(height: 12),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    IconButton(
+                    _PeriodCircleButton(
                       tooltip: 'Kỳ trước',
-                      onPressed: () => setState(() => _offset--),
-                      icon: const Icon(Icons.chevron_left),
+                      icon: Icons.chevron_left_rounded,
+                      surface: softFill,
+                      borderColor: borderColor,
+                      iconColor: textPrimary,
+                      onTap: () => setState(() => _offset--),
                     ),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         '${format.format(start)} – ${format.format(shiftStudyDay(start, days - 1))}',
                         textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                        ),
                       ),
                     ),
-                    IconButton(
+                    const SizedBox(width: 8),
+                    _PeriodCircleButton(
                       tooltip: 'Kỳ sau',
-                      onPressed: _offset == 0
+                      icon: Icons.chevron_right_rounded,
+                      surface: softFill,
+                      borderColor: borderColor,
+                      iconColor: _offset == 0
+                          ? secondaryText.withValues(alpha: 0.4)
+                          : textPrimary,
+                      onTap: _offset == 0
                           ? null
                           : () => setState(() => _offset++),
-                      icon: const Icon(Icons.chevron_right),
                     ),
                   ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+
+          const SizedBox(height: 14),
+
           ref
               .watch(focusSessionsProvider(widget.userId))
               .when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (_, _) => TextButton(
-                  onPressed: () =>
-                      ref.invalidate(focusSessionsProvider(widget.userId)),
-                  child: const Text('Không tải được báo cáo. Thử lại'),
+                loading: () => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Center(
+                    child: CircularProgressIndicator(color: primary),
+                  ),
+                ),
+                error: (_, _) => Center(
+                  child: TextButton(
+                    onPressed: () =>
+                        ref.invalidate(focusSessionsProvider(widget.userId)),
+                    style: TextButton.styleFrom(foregroundColor: primary),
+                    child: const Text(
+                      'Không tải được báo cáo. Thử lại',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
                 ),
                 data: (sessions) => _FocusChart(
                   surface: surface,
@@ -643,6 +1058,46 @@ class _FocusReportScreenState extends ConsumerState<FocusReportScreen> {
                 ),
               ),
         ],
+      ),
+    );
+  }
+}
+
+class _PeriodCircleButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final Color surface;
+  final Color borderColor;
+  final Color iconColor;
+  final VoidCallback? onTap;
+
+  const _PeriodCircleButton({
+    required this.tooltip,
+    required this.icon,
+    required this.surface,
+    required this.borderColor,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: surface,
+        shape: CircleBorder(
+          side: BorderSide(color: borderColor, width: 0.9),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Icon(icon, size: 20, color: iconColor),
+          ),
+        ),
       ),
     );
   }
@@ -676,45 +1131,84 @@ class _FocusChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final warmFill =
+        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final daily = List.generate(days, (i) => stats.on(shiftStudyDay(start, i)));
     final total = daily.fold(Duration.zero, (a, b) => a + b);
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
     final activeDays = daily
         .where((duration) => duration > Duration.zero)
         .length;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PaperCard(
-          backgroundColor: dark
-              ? AppColors.darkSurfaceElevated
-              : AppColors.bgWarm,
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: warmFill,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'Tổng tập trung · ${_durationLabel(total)}',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: textPrimary,
                 ),
               ),
               const SizedBox(height: 4),
-              Text('$activeDays ngày có phiên tập trung'),
+              Text(
+                '$activeDays ngày có phiên tập trung',
+                style: TextStyle(fontSize: 13, color: secondaryText),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        PaperCard(
-          backgroundColor: surface,
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Thời gian theo ngày', style: theme.textTheme.titleMedium),
+              Text(
+                'Thời gian theo ngày',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: textPrimary,
+                ),
+              ),
               const SizedBox(height: 12),
               if (total == Duration.zero)
-                const Text('Chưa có phiên học trong khoảng này.'),
-              _FocusBars(start: start, today: today, daily: daily),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Chưa có phiên học trong khoảng này.',
+                    style: TextStyle(fontSize: 13, color: secondaryText),
+                  ),
+                ),
+              _FocusBars(
+                start: start,
+                today: today,
+                daily: daily,
+                labelColor: secondaryText,
+              ),
             ],
           ),
         ),
@@ -739,15 +1233,23 @@ class _FocusBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final barColor = isDark ? AppColors.sage : AppColors.success;
+
     final dates = List.generate(daily.length, (i) => shiftStudyDay(start, i));
     final max = daily.fold(Duration.zero, (a, b) => a > b ? a : b);
-    final theme = Theme.of(context);
-    final labelStyle = theme.textTheme.labelSmall?.copyWith(color: labelColor);
-    final barColor = theme.brightness == Brightness.dark
-        ? AppColors.sage
-        : AppColors.success;
+    final labelStyle = TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      color: labelColor ??
+          (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+    );
     final calendarLabel = DateFormat('dd/MM');
     final monthly = daily.length > _weekdays.length;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final groupWidth = constraints.maxWidth / _weekdays.length;
@@ -764,9 +1266,8 @@ class _FocusBars extends StatelessWidget {
                 monthly ? '${dates[i].day}' : _weekdays[dates[i].weekday - 1],
                 calendarLabel.format(dates[i]),
                 labelStyle,
-                DateUtils.isSameDay(dates[i], today)
-                    ? theme.colorScheme.primary
-                    : barColor,
+                DateUtils.isSameDay(dates[i], today) ? primary : barColor,
+                softFill,
               ),
           ],
         );
@@ -788,13 +1289,16 @@ class _FocusBars extends StatelessWidget {
     double width,
     String label,
     String dateLabel,
-    TextStyle? labelStyle,
+    TextStyle labelStyle,
     Color color,
+    Color trackColor,
   ) {
     final description = '$dateLabel · ${_durationLabel(value)}';
     final fraction = max == Duration.zero
         ? 0.0
         : value.inMicroseconds / max.inMicroseconds;
+    final barWidth = (width * 0.44).clamp(0.0, 22.0);
+
     return Semantics(
       label: description,
       child: ExcludeSemantics(
@@ -806,17 +1310,27 @@ class _FocusBars extends StatelessWidget {
               children: [
                 SizedBox(
                   height: _height,
-                  child: Align(
+                  child: Stack(
                     alignment: Alignment.bottomCenter,
-                    child: Container(
-                      key: ValueKey(('focus-bar', date)),
-                      width: (width * 0.44).clamp(0.0, 22.0),
-                      height: _height * fraction,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(4),
+                    children: [
+                      Container(
+                        width: barWidth,
+                        height: _height,
+                        decoration: BoxDecoration(
+                          color: trackColor.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
                       ),
-                    ),
+                      Container(
+                        key: ValueKey(('focus-bar', date)),
+                        width: barWidth,
+                        height: _height * fraction,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 6),
