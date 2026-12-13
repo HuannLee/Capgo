@@ -377,7 +377,7 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
     final today = DateUtils.dateOnly(DateTime.now());
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 92),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 72),
       child: Material(
         color: surface,
         shape: RoundedRectangleBorder(
@@ -387,12 +387,12 @@ class _StudyCalendarScreenState extends ConsumerState<StudyCalendarScreen> {
         clipBehavior: Clip.antiAlias,
         child: GridView.builder(
           key: ValueKey(first),
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: DateTime.daysPerWeek,
-            mainAxisExtent: 48,
-            mainAxisSpacing: 4,
-            crossAxisSpacing: 4,
+            mainAxisExtent: 38,
+            mainAxisSpacing: 2,
+            crossAxisSpacing: 2,
           ),
           itemCount: DateTime.daysPerWeek + offset + dayCount,
           itemBuilder: (context, index) {
