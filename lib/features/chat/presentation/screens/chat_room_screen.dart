@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -6,13 +7,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/ai/chat_ai_summarizer.dart';
+import '../../../../core/ai/ocr_service.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../study/domain/schedule_event.dart';
+import '../../../study/presentation/providers/study_schedule_providers.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../controllers/chat_controller.dart';
+import '../widgets/chat_ai_sheets.dart';
 
-/// Màn hình 03.04 (Chat 1-1), 03.14 (Chat nhóm), 03.05/03.06 (Ảnh), 03.27 (Công cụ nhóm).
+/// Màn hình 03.04 (Chat 1-1), 03.14 (Chat nhóm), 03.05/03.06 (Ảnh), 03.27 (Công cụ nhóm) + AI Offline.
 class ChatRoomScreen extends ConsumerStatefulWidget {
   final String conversationId;
   const ChatRoomScreen({super.key, required this.conversationId});
@@ -24,9 +32,26 @@ class ChatRoomScreen extends ConsumerStatefulWidget {
 class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
   final _msgController = TextEditingController();
   final _scrollController = ScrollController();
+  bool _dismissedUnreadAiBanner = false;
+  bool _dismissedSmartReplies = false;
+  bool _hasDraftText = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _msgController.addListener(_onDraftChanged);
+  }
+
+  void _onDraftChanged() {
+    final hasText = _msgController.text.trim().isNotEmpty;
+    if (hasText != _hasDraftText) {
+      setState(() => _hasDraftText = hasText);
+    }
+  }
 
   @override
   void dispose() {
+    _msgController.removeListener(_onDraftChanged);
     _msgController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -166,6 +191,178 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
           fileSizeBytes: picked.size,
         );
     _scrollToBottom();
+  }
+
+  List<ChatMessageInput> _mapInputs(
+    List<ChatMessageEntity> messages,
+    String currentUserId,
+  ) {
+    return messages.map((m) {
+      final isMe = m.senderId == currentUserId ||
+          (currentUserId.isEmpty && m.senderName == 'Nguyễn An');
+      return ChatMessageInput(
+        id: m.id,
+        senderName: m.senderName,
+        content: m.content,
+        messageType: m.messageType,
+        fileName: m.fileName,
+        mediaCount: m.mediaUrls.length,
+        createdAt: m.createdAt,
+        isPinned: m.isPinned,
+        isFromMe: isMe,
+      );
+    }).toList();
+  }
+
+  void _openAiSummarySheet({bool preferUnread = false}) {
+    final state = ref.read(chatRoomControllerProvider(widget.conversationId));
+    final user = ref.read(authControllerProvider).user;
+    final currentUserId = user?.id ?? '';
+
+    if (state.messages.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa có tin nhắn nào để tóm tắt.')),
+      );
+      return;
+    }
+
+    final mapped = _mapInputs(state.messages, currentUserId);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ChatAiSummarySheet(
+        conversationTitle: state.conversation?.title ?? 'Cuộc trò chuyện',
+        allMessages: mapped,
+        initialUnreadCount: state.initialUnreadCount,
+        preferUnread: preferUnread,
+        onSaveSchedule: (schedule, editedTitle, start) async {
+          if (currentUserId.isEmpty || !sl.isRegistered<AppDatabase>()) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Cần đăng nhập trên thiết bị để lưu vào Lịch học.'),
+                ),
+              );
+            }
+            return false;
+          }
+          final res = await ref.read(scheduleRepositoryProvider).add(
+                userId: currentUserId,
+                title: editedTitle,
+                start: start,
+                end: start.add(const Duration(hours: 1)),
+                reminder: ScheduleReminder.fifteenMinutes,
+                metadata: ScheduleEventMetadata(
+                  notes:
+                      'AI trích xuất từ ${schedule.sourceSender}: ${schedule.sourceExcerpt}',
+                ),
+              );
+          return res.fold(
+            (failure) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(failure.message)),
+                );
+              }
+              return false;
+            },
+            (_) {
+              ref.invalidate(scheduleEventsProvider(currentUserId));
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Đã lưu "$editedTitle" vào Lịch học offline'),
+                  ),
+                );
+              }
+              return true;
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _scanImageMessageWithMlKit(ChatMessageEntity m) async {
+    final src = m.mediaUrls.firstWhere(
+      (u) => u.trim().isNotEmpty,
+      orElse: () => '',
+    );
+    if (src.isEmpty) return;
+
+    File? tempFile;
+    String? targetPath;
+
+    if (File(src).existsSync()) {
+      targetPath = src;
+    } else if (src.startsWith('data:image/')) {
+      final commaIdx = src.indexOf(',');
+      if (commaIdx > 0 && commaIdx + 1 < src.length) {
+        try {
+          final bytes = base64Decode(src.substring(commaIdx + 1));
+          tempFile = File(
+            '${Directory.systemTemp.path}/capgo_ocr_${DateTime.now().microsecondsSinceEpoch}.jpg',
+          );
+          await tempFile.writeAsBytes(bytes, flush: true);
+          targetPath = tempFile.path;
+        } catch (_) {
+          targetPath = null;
+        }
+      }
+    }
+
+    if (targetPath == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ảnh này chưa có bản cục bộ trên máy để quét offline.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    final ownOcr = !sl.isRegistered<OcrService>();
+    final ocrService = ownOcr ? OcrService() : sl<OcrService>();
+    try {
+      final result = await ocrService.processFilePath(targetPath);
+      if (!mounted) return;
+      final user = ref.read(authControllerProvider).user;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => ChatOcrResultSheet(
+          ocrResult: result,
+          onSendToChat: (text) async {
+            await ref
+                .read(chatRoomControllerProvider(widget.conversationId).notifier)
+                .sendMessage(
+                  senderId: user?.id ?? '',
+                  senderName: user?.fullName ?? 'Nguyễn An',
+                  content: '[Văn bản quét từ ảnh]\n$text',
+                );
+            _scrollToBottom();
+          },
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không thể nhận diện chữ từ ảnh này.')),
+        );
+      }
+    } finally {
+      if (tempFile != null && await tempFile.exists()) {
+        await tempFile.delete();
+      }
+      if (ownOcr) {
+        await ocrService.dispose();
+      }
+    }
   }
 
   /// BottomSheet 03.27 - Công cụ nhóm
@@ -380,6 +577,23 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                       context.push('/chat/group/$cid/media');
                     },
                   ),
+                  _ToolGridBtn(
+                    icon: Icons.auto_awesome_rounded,
+                    title: 'Tóm tắt hội thoại',
+                    subtitle: 'Tóm tắt nhanh nội dung nhóm',
+                    surface: surface,
+                    borderColor: borderColor,
+                    iconBg: isDark
+                        ? const Color(0xFF3A2E24)
+                        : const Color(0xFFEFE3D4),
+                    iconFg: isDark ? AppColors.darkPrimary : AppColors.primary,
+                    textPrimary: textPrimary,
+                    secondaryText: secondaryText,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      _openAiSummarySheet(preferUnread: true);
+                    },
+                  ),
                 ],
               ),
             ],
@@ -523,6 +737,15 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
         ),
         actions: [
           _HeaderRoomButton(
+            tooltip: 'Tóm tắt cuộc trò chuyện',
+            icon: Icons.auto_awesome_rounded,
+            surface: surface,
+            borderColor: borderColor,
+            iconColor: primary,
+            onTap: () => _openAiSummarySheet(preferUnread: true),
+          ),
+          const SizedBox(width: 8),
+          _HeaderRoomButton(
             tooltip: 'Gọi video nhóm',
             icon: Icons.videocam_outlined,
             surface: surface,
@@ -623,6 +846,95 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                         ),
                       ],
                     ),
+                  ),
+                ),
+              ),
+            ),
+
+          // Unread AI Summary Banner
+          if (state.initialUnreadCount > 0 &&
+              !_dismissedUnreadAiBanner &&
+              state.messages.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+              child: Material(
+                color: softFill,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: borderColor, width: 1),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: primary.withValues(alpha: 0.14),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 16,
+                          color: primary,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          'Tóm tắt ${state.initialUnreadCount} tin nhắn chưa đọc',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      TextButton(
+                        onPressed: () =>
+                            _openAiSummarySheet(preferUnread: true),
+                        style: TextButton.styleFrom(
+                          backgroundColor: primary,
+                          foregroundColor: primaryOnFill,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          minimumSize: const Size(0, 30),
+                          shape: const StadiumBorder(),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'Tóm tắt',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Ẩn gợi ý',
+                        constraints:
+                            const BoxConstraints(minWidth: 28, minHeight: 28),
+                        padding: const EdgeInsets.all(4),
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 16,
+                          color: hintText,
+                        ),
+                        onPressed: () =>
+                            setState(() => _dismissedUnreadAiBanner = true),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -820,6 +1132,122 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                   ),
           ),
 
+          // Smart Reply Offline Strip
+          Builder(
+            builder: (context) {
+              if (state.isLoading ||
+                  state.messages.isEmpty ||
+                  _dismissedSmartReplies ||
+                  _hasDraftText) {
+                return const SizedBox.shrink();
+              }
+              ChatMessageEntity? lastReal;
+              for (var i = state.messages.length - 1; i >= 0; i--) {
+                if (state.messages[i].messageType != 'system') {
+                  lastReal = state.messages[i];
+                  break;
+                }
+              }
+              final lastIsMe = lastReal == null ||
+                  lastReal.senderId == currentUserId ||
+                  (currentUserId.isEmpty &&
+                      lastReal.senderName == 'Nguyễn An');
+              if (lastIsMe) return const SizedBox.shrink();
+
+              final tail = state.messages.length > 6
+                  ? state.messages.sublist(state.messages.length - 6)
+                  : state.messages;
+              final replies = ChatAiSummarizer.generateSmartReplies(
+                _mapInputs(tail, currentUserId),
+              );
+              final user = ref.read(authControllerProvider).user;
+
+              return Container(
+                height: 40,
+                padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+                decoration: BoxDecoration(
+                  color: canvas,
+                  border: Border(top: BorderSide(color: borderColor, width: 0.6)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 14,
+                      color: primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: replies.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        itemBuilder: (_, idx) {
+                          final reply = replies[idx];
+                          return Material(
+                            color: surface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                              side: BorderSide(color: borderColor, width: 0.9),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () async {
+                                await ref
+                                    .read(
+                                      chatRoomControllerProvider(
+                                        widget.conversationId,
+                                      ).notifier,
+                                    )
+                                    .sendMessage(
+                                      senderId: user?.id ?? '',
+                                      senderName:
+                                          user?.fullName ?? 'Nguyễn An',
+                                      content: reply,
+                                    );
+                                _scrollToBottom();
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 5,
+                                ),
+                                child: Text(
+                                  reply,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Ẩn gợi ý trả lời',
+                      constraints:
+                          const BoxConstraints(minWidth: 26, minHeight: 26),
+                      padding: const EdgeInsets.all(2),
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 14,
+                        color: hintText,
+                      ),
+                      onPressed: () =>
+                          setState(() => _dismissedSmartReplies = true),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+
           // Docked Pill Composer
           SafeArea(
             top: false,
@@ -966,6 +1394,16 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                     .togglePin(m.id);
               },
             ),
+            if (m.mediaUrls.isNotEmpty)
+              ListTile(
+                leading: Icon(Icons.document_scanner_outlined, color: primary),
+                title: const Text('Quét chữ từ ảnh'),
+                subtitle: const Text('Nhận diện văn bản trực tiếp từ ảnh'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _scanImageMessageWithMlKit(m);
+                },
+              ),
           ],
         ),
       ),

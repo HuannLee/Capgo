@@ -34,6 +34,7 @@ class _FakeAvatarCacheController extends AvatarCacheController {
 class _FakeChatRoomController extends ChatRoomController {
   final ChatRoomState _initial;
   String? lastSentContent;
+  String? lastPinnedSummary;
 
   _FakeChatRoomController(this._initial);
 
@@ -64,6 +65,27 @@ class _FakeChatRoomController extends ChatRoomController {
       createdAt: DateTime.now(),
     );
     state = state.copyWith(messages: [...state.messages, created]);
+  }
+
+  @override
+  Future<ChatMessageEntity?> sendAndPinSummary({
+    required String senderId,
+    required String senderName,
+    required String summaryText,
+  }) async {
+    lastPinnedSummary = summaryText;
+    final created = ChatMessageEntity(
+      id: 'pinned-summary',
+      conversationId: arg,
+      senderId: senderId,
+      senderName: senderName,
+      content: summaryText,
+      isPinned: true,
+      pinCategory: 'decision',
+      createdAt: DateTime.now(),
+    );
+    state = state.copyWith(messages: [...state.messages, created]);
+    return created;
   }
 }
 
@@ -303,5 +325,159 @@ void main() {
 
     expect(find.text('Trần Mỹ Linh'), findsOneWidget);
     expect(find.text('Hẹn mai gặp ở thư viện nhé'), findsOneWidget);
+  });
+
+  testWidgets(
+      '4. ChatRoomScreen hiện banner tin chưa đọc, mở sheet Tóm tắt gọn (bỏ label kỹ thuật/ghim) và giữ Lưu vào Lịch',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final now = DateTime.now();
+    final fakeRoom = _FakeChatRoomController(
+      ChatRoomState(
+        initialUnreadCount: 3,
+        conversation: ConversationEntity(
+          id: 'conv-ai',
+          title: 'Nhóm Đồ án VKU',
+          isGroup: true,
+          lastMessageText: 'Chiều thứ Sáu lúc 14:00 họp nhóm nhé',
+          lastMessageAt: now,
+        ),
+        messages: [
+          ChatMessageEntity(
+            id: 'a1',
+            conversationId: 'conv-ai',
+            senderId: 'peer-1',
+            senderName: 'Quang Duy',
+            content: 'Mọi người chốt giao diện và nộp báo cáo trước 23:59 ngày 14/12 nhé.',
+            isPinned: true,
+            createdAt: now.subtract(const Duration(minutes: 20)),
+          ),
+          ChatMessageEntity(
+            id: 'a2',
+            conversationId: 'conv-ai',
+            senderId: 'peer-2',
+            senderName: 'Mỹ Linh',
+            content: 'Chiều thứ Sáu lúc 14:00 họp nhóm ở thư viện VKU để test app.',
+            createdAt: now.subtract(const Duration(minutes: 10)),
+          ),
+          ChatMessageEntity(
+            id: 'a3',
+            conversationId: 'conv-ai',
+            senderId: 'peer-1',
+            senderName: 'Quang Duy',
+            content: 'ok',
+            createdAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(() => _FakeAuthController(me)),
+          friendsControllerProvider.overrideWith(
+            () => _FakeFriendsController(const FriendsState()),
+          ),
+          avatarCacheProvider.overrideWith(_FakeAvatarCacheController.new),
+          chatRoomControllerProvider.overrideWith(() => fakeRoom),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const ChatRoomScreen(conversationId: 'conv-ai'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tóm tắt 3 tin nhắn chưa đọc'), findsOneWidget);
+
+    await tester.tap(find.text('Tóm tắt'));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 250)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tóm tắt cuộc trò chuyện'), findsOneWidget);
+    expect(find.text('TÓM TẮT'), findsOneWidget);
+    expect(find.text('Lưu vào Lịch'), findsWidgets);
+
+    // Đảm bảo đã loại bỏ hoàn toàn các nhãn kỹ thuật và nút ghim/sao chép thừa
+    expect(find.text('100% Offline · Isolate'), findsNothing);
+    expect(find.textContaining('Độ tin cậy'), findsNothing);
+    expect(find.text('Sao chép'), findsNothing);
+    expect(find.text('Ghim vào nhóm'), findsNothing);
+    expect(find.textContaining('CHỈNH SỬA TRƯỚC KHI GHIM'), findsNothing);
+
+    // Thử bấm Lưu vào Lịch -> chọn giờ -> hủy -> đóng dialog, không bị crash _dependents.isEmpty
+    await tester.tap(find.text('Lưu vào Lịch').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Xác nhận lưu vào Lịch học'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.schedule_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel').hitTestable().last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xác nhận lưu vào Lịch học'), findsNothing);
+  });
+
+  testWidgets(
+      '5. ChatRoomScreen hiển thị 3 gợi ý trả lời nhanh Offline khi tin cuối từ đối phương và chạm để gửi',
+      (tester) async {
+    final now = DateTime.now();
+    final fakeRoom = _FakeChatRoomController(
+      ChatRoomState(
+        conversation: ConversationEntity(
+          id: 'conv-sr',
+          title: 'Quang Duy',
+          isGroup: false,
+          peerId: 'peer-duy',
+          lastMessageText: 'Đã chia sẻ tài liệu.',
+          lastMessageAt: now,
+        ),
+        messages: [
+          ChatMessageEntity(
+            id: 'sr1',
+            conversationId: 'conv-sr',
+            senderId: 'peer-duy',
+            senderName: 'Quang Duy',
+            content: 'Đã chia sẻ tài liệu.',
+            messageType: 'file',
+            fileName: 'BaoCao_AI.pdf',
+            createdAt: now,
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(() => _FakeAuthController(me)),
+          friendsControllerProvider.overrideWith(
+            () => _FakeFriendsController(const FriendsState()),
+          ),
+          avatarCacheProvider.overrideWith(_FakeAvatarCacheController.new),
+          chatRoomControllerProvider.overrideWith(() => fakeRoom),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const ChatRoomScreen(conversationId: 'conv-sr'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mình đã nhận file rồi nhé.'), findsOneWidget);
+    await tester.tap(find.text('Mình đã nhận file rồi nhé.'));
+    await tester.pumpAndSettle();
+
+    expect(fakeRoom.lastSentContent, 'Mình đã nhận file rồi nhé.');
   });
 }

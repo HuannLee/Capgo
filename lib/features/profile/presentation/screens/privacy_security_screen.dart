@@ -5,13 +5,12 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/widgets/empty_state_view.dart';
-import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/services/password_validator.dart';
 import '../controllers/profile_controller.dart';
 
-/// Màn hình 08.06 - 08.09: Quyền riêng tư, Đổi mật khẩu, Xóa tài khoản & Danh sách chặn.
+/// Quyền riêng tư, Đổi mật khẩu, Xóa tài khoản & Danh sách chặn.
 class PrivacySecurityScreen extends ConsumerStatefulWidget {
   final int initialTab;
 
@@ -73,26 +72,57 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
   }
 
   Future<void> _confirmDeleteAccount() async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Xóa tài khoản & toàn bộ dữ liệu?'),
-        content: const Text(
+        backgroundColor: surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: borderColor),
+        ),
+        title: Text(
+          'Xóa tài khoản & toàn bộ dữ liệu?',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: textPrimary,
+          ),
+        ),
+        content: Text(
           'Hành động này sẽ gọi delete_my_account() để xóa vĩnh viễn tài khoản và toàn bộ dữ liệu khỏi hệ thống.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: secondaryText,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Hủy'),
+            style: TextButton.styleFrom(foregroundColor: secondaryText),
+            child: const Text(
+              'Hủy',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: AppColors.bgWhite,
+              shape: const StadiumBorder(),
+            ),
             child: const Text(
               'Xóa vĩnh viễn',
-              style: TextStyle(
-                color: AppColors.danger,
-                fontWeight: FontWeight.w700,
-              ),
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -107,63 +137,57 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
   }
 
   Future<void> _showBlockUserDialog() async {
-    final nameCtrl = TextEditingController();
-    final userCtrl = TextEditingController();
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Chặn người dùng'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Tên hiển thị *'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: userCtrl,
-              decoration:
-                  const InputDecoration(labelText: 'Username (tuỳ chọn)'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Hủy'),
-          ),
-          TextButton(
-            onPressed: () async {
-              final err = await ref
-                  .read(profileControllerProvider.notifier)
-                  .blockUser(
-                    blockedName: nameCtrl.text.trim(),
-                    blockedUsername: userCtrl.text.trim(),
-                  );
-              if (!ctx.mounted) return;
-              if (err != null) {
-                ScaffoldMessenger.of(ctx)
-                    .showSnackBar(SnackBar(content: Text(err)));
-                return;
-              }
-              Navigator.of(ctx).pop();
-            },
-            child: const Text(
-              'Chặn',
-              style: TextStyle(color: AppColors.danger),
-            ),
-          ),
-        ],
+      builder: (_) => const _BlockUserDialog(),
+    );
+  }
+
+  InputDecoration _fieldDecoration({
+    required String labelText,
+    required Color fillColor,
+    required Color borderColor,
+    required Color primary,
+    required Color secondaryText,
+  }) {
+    return InputDecoration(
+      labelText: labelText,
+      labelStyle: TextStyle(fontSize: 13, color: secondaryText),
+      filled: true,
+      fillColor: fillColor,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: primary, width: 1.5),
       ),
     );
-    nameCtrl.dispose();
-    userCtrl.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final successColor = isDark ? const Color(0xFFAEC493) : AppColors.success;
+    final dividerColor = textPrimary.withValues(alpha: 0.08);
+
     final l10n = AppStrings.of(context);
     final bundle = ref.watch(profileControllerProvider).bundle;
     final privacy = bundle?.profile.privacySettings ?? const PrivacySettings();
@@ -171,80 +195,191 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
     final strength = PasswordValidator.evaluate(_newPassCtrl.text);
 
     return Scaffold(
+      backgroundColor: canvas,
       appBar: AppBar(
-        title: Text(l10n.privacySecurityScreenTitle),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            Tab(text: l10n.isEnglish ? 'Privacy' : 'Riêng tư'),
-            Tab(text: l10n.isEnglish ? 'Account' : 'Tài khoản'),
-            Tab(text: l10n.isEnglish ? 'Blocked' : 'Chặn (${blocked.length})'),
-          ],
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          l10n.privacySecurityScreenTitle,
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: textPrimary,
+          ),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(46),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: borderColor, width: 0.8),
+              ),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              labelColor: primary,
+              unselectedLabelColor: secondaryText,
+              indicatorColor: primary,
+              indicatorWeight: 2.5,
+              dividerColor: Colors.transparent,
+              labelStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+              tabs: [
+                Tab(text: l10n.isEnglish ? 'Privacy' : 'Riêng tư'),
+                Tab(text: l10n.isEnglish ? 'Account' : 'Tài khoản'),
+                Tab(
+                  text: l10n.isEnglish ? 'Blocked' : 'Chặn (${blocked.length})',
+                ),
+              ],
+            ),
+          ),
         ),
       ),
       body: TabBarView(
         controller: _tabController,
         children: [
-          // Tab 1: Quyền riêng tư (08.06)
+          // Tab 1: Quyền riêng tư
           ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
-              const Text(
-                'Phạm vi hiển thị hồ sơ',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  'Phạm vi hiển thị hồ sơ',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'everyone', label: Text('Mọi người')),
-                  ButtonSegment(value: 'friends', label: Text('Bạn bè')),
-                  ButtonSegment(value: 'only_me', label: Text('Chỉ mình tôi')),
-                ],
-                selected: {privacy.profileVisibility},
-                onSelectionChanged: (s) => ref
+              _VisibilitySegmentedBar(
+                currentValue: privacy.profileVisibility,
+                trackColor: softFill,
+                activeColor: surface,
+                borderColor: borderColor,
+                activeText: textPrimary,
+                inactiveText: secondaryText,
+                isDark: isDark,
+                onSelect: (val) => ref
                     .read(profileControllerProvider.notifier)
-                    .updatePrivacy(
-                      privacy.copyWith(profileVisibility: s.first),
-                    ),
+                    .updatePrivacy(privacy.copyWith(profileVisibility: val)),
               ),
               const SizedBox(height: 16),
-              PaperCard(
+              Material(
+                color: surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: borderColor),
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Hiển thị Trường & Ngành học'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      title: Text(
+                        'Hiển thị Trường & Ngành học',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: privacy.showSchoolMajor,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updatePrivacy(privacy.copyWith(showSchoolMajor: v)),
                     ),
-                    const Divider(),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: 14,
+                      endIndent: 14,
+                      color: dividerColor,
+                    ),
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Hiển thị Email sinh viên'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      title: Text(
+                        'Hiển thị Email sinh viên',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: privacy.showEmail,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updatePrivacy(privacy.copyWith(showEmail: v)),
                     ),
-                    const Divider(),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: 14,
+                      endIndent: 14,
+                      color: dividerColor,
+                    ),
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Hiển thị trạng thái trực tuyến'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      title: Text(
+                        'Hiển thị trạng thái trực tuyến',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: privacy.showOnline,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updatePrivacy(privacy.copyWith(showOnline: v)),
                     ),
-                    const Divider(),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: 14,
+                      endIndent: 14,
+                      color: dividerColor,
+                    ),
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Lọc tin nhắn từ người lạ'),
-                      subtitle: const Text(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      title: Text(
+                        'Lọc tin nhắn từ người lạ',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
                         'Chuyển tin nhắn chưa kết bạn sang mục chờ',
+                        style: TextStyle(fontSize: 12, color: secondaryText),
                       ),
                       value: privacy.filterStrangerMessages,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updatePrivacy(
@@ -257,33 +392,52 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
             ],
           ),
 
-          // Tab 2: Đổi mật khẩu (08.08) + Xóa tài khoản (08.07)
+          // Tab 2: Đổi mật khẩu + Xóa tài khoản
           ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
-              PaperCard(
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: borderColor),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Đổi mật khẩu',
-                      style:
-                          TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: textPrimary,
+                      ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     TextField(
                       controller: _curPassCtrl,
                       obscureText: true,
-                      decoration: const InputDecoration(
+                      style: TextStyle(fontSize: 14, color: textPrimary),
+                      decoration: _fieldDecoration(
                         labelText: 'Mật khẩu hiện tại',
+                        fillColor: softFill,
+                        borderColor: borderColor,
+                        primary: primary,
+                        secondaryText: secondaryText,
                       ),
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: _newPassCtrl,
                       obscureText: true,
-                      decoration: const InputDecoration(
+                      style: TextStyle(fontSize: 14, color: textPrimary),
+                      decoration: _fieldDecoration(
                         labelText: 'Mật khẩu mới',
+                        fillColor: softFill,
+                        borderColor: borderColor,
+                        primary: primary,
+                        secondaryText: secondaryText,
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
@@ -291,55 +445,84 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
                     TextField(
                       controller: _confirmPassCtrl,
                       obscureText: true,
-                      decoration: const InputDecoration(
+                      style: TextStyle(fontSize: 14, color: textPrimary),
+                      decoration: _fieldDecoration(
                         labelText: 'Xác nhận mật khẩu mới',
+                        fillColor: softFill,
+                        borderColor: borderColor,
+                        primary: primary,
+                        secondaryText: secondaryText,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     LinearProgressIndicator(
                       value: strength.metCount / 4.0,
                       minHeight: 7,
-                      borderRadius: BorderRadius.circular(6),
-                      backgroundColor: isDark
-                          ? AppColors.darkSurfaceElevated
-                          : AppColors.bgSoft,
+                      borderRadius: BorderRadius.circular(999),
+                      backgroundColor: softFill,
                       valueColor: AlwaysStoppedAnimation(
-                        strength.isStrong
-                            ? AppColors.success
-                            : AppColors.primary,
+                        strength.isStrong ? successColor : primary,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     _CriteriaRow(
                       met: strength.hasMinLength,
                       label: 'Ít nhất 8 ký tự',
+                      metColor: successColor,
+                      unmetColor: secondaryText,
                     ),
                     _CriteriaRow(
                       met: strength.hasUppercase,
                       label: 'Có ít nhất 1 chữ in hoa (A-Z)',
+                      metColor: successColor,
+                      unmetColor: secondaryText,
                     ),
                     _CriteriaRow(
                       met: strength.hasDigit,
                       label: 'Có ít nhất 1 chữ số (0-9)',
+                      metColor: successColor,
+                      unmetColor: secondaryText,
                     ),
                     _CriteriaRow(
                       met: strength.hasSpecialChar,
                       label: 'Có ít nhất 1 ký tự đặc biệt (!@#\$...)',
+                      metColor: successColor,
+                      unmetColor: secondaryText,
                     ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: _changingPass ? null : _submitPasswordChange,
-                      child: Text(
-                        _changingPass ? 'Đang cập nhật...' : 'Đổi mật khẩu',
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _changingPass ? null : _submitPasswordChange,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: primary,
+                          foregroundColor: primaryOnFill,
+                          minimumSize: const Size(double.infinity, 46),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          _changingPass ? 'Đang cập nhật...' : 'Đổi mật khẩu',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
-              PaperCard(
-                backgroundColor:
-                    AppColors.danger.withValues(alpha: isDark ? 0.18 : 0.08),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color:
+                      AppColors.danger.withValues(alpha: isDark ? 0.16 : 0.08),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.danger.withValues(alpha: 0.4),
+                  ),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -347,24 +530,39 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
                       'Vùng nguy hiểm — Xóa tài khoản',
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         color: AppColors.danger,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Tuân thủ quy chuẩn App Store Guideline 5.1.1(v) & Google Play Data Safety: xóa vĩnh viễn hồ sơ, dữ liệu học tập và tài chính.',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.danger,
-                        side: const BorderSide(color: AppColors.danger),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.45,
+                        color: secondaryText,
                       ),
-                      onPressed: _confirmDeleteAccount,
-                      icon: const Icon(Icons.delete_forever_outlined),
-                      label: const Text('Xóa tài khoản & toàn bộ dữ liệu'),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.danger,
+                          side: const BorderSide(color: AppColors.danger),
+                          minimumSize: const Size(double.infinity, 44),
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: _confirmDeleteAccount,
+                        icon: const Icon(Icons.delete_forever_outlined, size: 19),
+                        label: const Text(
+                          'Xóa tài khoản & toàn bộ dữ liệu',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -372,15 +570,31 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
             ],
           ),
 
-          // Tab 3: Danh sách chặn (08.09)
+          // Tab 3: Danh sách chặn
           Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: OutlinedButton.icon(
-                  onPressed: _showBlockUserDialog,
-                  icon: const Icon(Icons.person_off_outlined),
-                  label: const Text('Thêm người dùng vào danh sách chặn'),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _showBlockUserDialog,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: textPrimary,
+                      side: BorderSide(color: borderColor),
+                      backgroundColor: surface,
+                      minimumSize: const Size(double.infinity, 44),
+                      shape: const StadiumBorder(),
+                    ),
+                    icon: const Icon(Icons.person_off_outlined, size: 18),
+                    label: const Text(
+                      'Thêm người dùng vào danh sách chặn',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
               ),
               Expanded(
@@ -392,40 +606,88 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
                             'Bạn chưa chặn người dùng nào trong cộng đồng CapGo.',
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.only(bottom: 24),
                         itemCount: blocked.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) => Divider(
+                          height: 1,
+                          thickness: 1,
+                          indent: 68,
+                          endIndent: 16,
+                          color: dividerColor,
+                        ),
                         itemBuilder: (_, i) {
                           final b = blocked[i];
-                          return PaperCard(
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: CircleAvatar(
-                                backgroundColor: isDark
-                                    ? AppColors.darkSurfaceElevated
-                                    : AppColors.bgWarm,
-                                child: const Icon(
-                                  Icons.block,
-                                  color: AppColors.danger,
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 11,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.danger.withValues(
+                                      alpha: isDark ? 0.2 : 0.12,
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Icon(
+                                    Icons.block_rounded,
+                                    size: 20,
+                                    color: AppColors.danger,
+                                  ),
                                 ),
-                              ),
-                              title: Text(
-                                b.blockedName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        b.blockedName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                          color: textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        b.blockedUsername.isNotEmpty
+                                            ? '@${b.blockedUsername}'
+                                            : 'Đã chặn nhắn tin & xem bài',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: secondaryText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              subtitle: Text(
-                                b.blockedUsername.isNotEmpty
-                                    ? '@${b.blockedUsername}'
-                                    : 'Đã chặn nhắn tin & xem bài',
-                              ),
-                              trailing: TextButton(
-                                onPressed: () => ref
-                                    .read(profileControllerProvider.notifier)
-                                    .unblockUser(b.id),
-                                child: const Text('Bỏ chặn'),
-                              ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: () => ref
+                                      .read(profileControllerProvider.notifier)
+                                      .unblockUser(b.id),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: primary,
+                                  ),
+                                  child: const Text(
+                                    'Bỏ chặn',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           );
                         },
@@ -439,30 +701,222 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen>
   }
 }
 
+class _BlockUserDialog extends ConsumerStatefulWidget {
+  const _BlockUserDialog();
+
+  @override
+  ConsumerState<_BlockUserDialog> createState() => _BlockUserDialogState();
+}
+
+class _BlockUserDialogState extends ConsumerState<_BlockUserDialog> {
+  final _nameCtrl = TextEditingController();
+  final _userCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _userCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
+    return AlertDialog(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: borderColor),
+      ),
+      title: Text(
+        'Chặn người dùng',
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          color: textPrimary,
+        ),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              autofocus: true,
+              style: TextStyle(fontSize: 14, color: textPrimary),
+              decoration: const InputDecoration(labelText: 'Tên hiển thị *'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _userCtrl,
+              style: TextStyle(fontSize: 14, color: textPrimary),
+              decoration: const InputDecoration(
+                labelText: 'Username (tuỳ chọn)',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(foregroundColor: secondaryText),
+          child: const Text(
+            'Hủy',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final err =
+                await ref.read(profileControllerProvider.notifier).blockUser(
+                      blockedName: _nameCtrl.text.trim(),
+                      blockedUsername: _userCtrl.text.trim(),
+                    );
+            if (!context.mounted) return;
+            if (err != null) {
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(err)));
+              return;
+            }
+            Navigator.of(context).pop();
+          },
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.danger,
+            foregroundColor: AppColors.bgWhite,
+            shape: const StadiumBorder(),
+          ),
+          child: const Text(
+            'Chặn',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _VisibilitySegmentedBar extends StatelessWidget {
+  final String currentValue;
+  final Color trackColor;
+  final Color activeColor;
+  final Color borderColor;
+  final Color activeText;
+  final Color inactiveText;
+  final bool isDark;
+  final ValueChanged<String> onSelect;
+
+  const _VisibilitySegmentedBar({
+    required this.currentValue,
+    required this.trackColor,
+    required this.activeColor,
+    required this.borderColor,
+    required this.activeText,
+    required this.inactiveText,
+    required this.isDark,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      ('everyone', 'Mọi người'),
+      ('friends', 'Bạn bè'),
+      ('only_me', 'Chỉ mình tôi'),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: trackColor,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor, width: 0.8),
+      ),
+      child: Row(
+        children: items.map((entry) {
+          final active = currentValue == entry.$1;
+          return Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onSelect(entry.$1),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: active ? activeColor : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: Colors.black
+                                .withValues(alpha: isDark ? 0.28 : 0.07),
+                            blurRadius: 6,
+                            offset: const Offset(0, 1),
+                          ),
+                        ]
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  entry.$2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                    color: active ? activeText : inactiveText,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
 class _CriteriaRow extends StatelessWidget {
   final bool met;
   final String label;
+  final Color metColor;
+  final Color unmetColor;
 
-  const _CriteriaRow({required this.met, required this.label});
+  const _CriteriaRow({
+    required this.met,
+    required this.label,
+    required this.metColor,
+    required this.unmetColor,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Row(
         children: [
           Icon(
-            met ? Icons.check_circle : Icons.radio_button_unchecked,
+            met ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
             size: 16,
-            color: met ? AppColors.success : AppColors.textSecondary,
+            color: met ? metColor : unmetColor,
           ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: met ? AppColors.success : AppColors.textSecondary,
-              fontWeight: met ? FontWeight.w600 : FontWeight.w400,
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: met ? metColor : unmetColor,
+                fontWeight: met ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
           ),
         ],

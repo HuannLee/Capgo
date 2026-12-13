@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/widgets/paper_card.dart';
 import '../../domain/exam_review_plan.dart';
 import '../../domain/pomodoro.dart';
 import '../providers/self_study_providers.dart';
@@ -159,74 +158,112 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
     final proposal = preview is AsyncData<ExamReviewPlan>
         ? preview.value
         : null;
+
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final background = dark ? AppColors.darkBgMain : AppColors.bgSoft;
-    final surface = dark ? AppColors.darkSurface : AppColors.bgMain;
-    final border = dark ? AppColors.darkBorder : AppColors.border;
+    final isDark = theme.brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final examFormat = DateFormat('dd/MM, HH:mm');
+
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: canvas,
       appBar: AppBar(
-        centerTitle: true,
-        backgroundColor: background,
-        title: const Text('Lập kế hoạch ôn tập'),
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          'Lập kế hoạch ôn tập',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: textPrimary,
+          ),
+        ),
       ),
-      bottomNavigationBar: ColoredBox(
-        color: background,
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: surface,
+          border: Border(top: BorderSide(color: borderColor, width: 0.8)),
+        ),
         child: SafeArea(
           top: false,
-          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           child: FilledButton(
             key: const ValueKey('apply-review-plan'),
             style: FilledButton.styleFrom(
+              backgroundColor: primary,
+              foregroundColor: primaryOnFill,
               minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+              shape: const StadiumBorder(),
             ),
             onPressed:
                 _saving || proposal == null || showsSaved || plans.isLoading
                 ? null
                 : () => _save(proposal),
-            child: Text(_saving ? 'Đang lưu…' : 'Áp dụng lịch ôn tập'),
+            child: Text(
+              _saving ? 'Đang lưu…' : 'Áp dụng lịch ôn tập',
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
           ),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
-          PaperCard(
-            backgroundColor: surface,
+          // Setup Card
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _heading(context, 'Thiết lập lịch ôn'),
-                const SizedBox(height: 12),
-                _label(context, 'Kỳ thi mục tiêu'),
-                const SizedBox(height: 8),
+                _heading('Thiết lập lịch ôn', textPrimary),
+                const SizedBox(height: 14),
+                _label('Kỳ thi mục tiêu', secondaryText),
+                const SizedBox(height: 6),
                 if (exams.isLoading && upcoming.isEmpty)
-                  const LinearProgressIndicator()
+                  LinearProgressIndicator(
+                    color: primary,
+                    backgroundColor: softFill,
+                    borderRadius: BorderRadius.circular(999),
+                  )
                 else if (exams.hasError)
                   TextButton(
                     onPressed: () => ref.invalidate(examsProvider),
+                    style: TextButton.styleFrom(foregroundColor: primary),
                     child: const Text('Không tải được kỳ thi. Thử lại'),
                   )
                 else
                   InputDecorator(
-                    decoration: _decoration(surface, border),
+                    decoration: _decoration(softFill, borderColor, primary),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
                         key: const ValueKey('target-exam'),
                         isExpanded: true,
                         isDense: true,
-                        iconEnabledColor: theme.colorScheme.primary,
+                        iconEnabledColor: primary,
                         dropdownColor: surface,
+                        style: TextStyle(fontSize: 14, color: textPrimary),
                         value: selected?.exam.id,
                         hint: Text(
                           upcoming.isEmpty
                               ? 'Chưa có kỳ thi sắp tới'
                               : 'Chọn kỳ thi',
+                          style: TextStyle(fontSize: 13.5, color: secondaryText),
                         ),
                         onChanged: _saving || upcoming.isEmpty
                             ? null
@@ -252,8 +289,8 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _label(context, 'Bắt đầu từ'),
-                          const SizedBox(height: 8),
+                          _label('Bắt đầu từ', secondaryText),
+                          const SizedBox(height: 6),
                           OutlinedButton(
                             key: const ValueKey('review-start-date'),
                             style: OutlinedButton.styleFrom(
@@ -261,10 +298,10 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                               ),
-                              minimumSize: const Size.fromHeight(45),
-                              backgroundColor: surface,
-                              foregroundColor: theme.colorScheme.onSurface,
-                              side: BorderSide(color: border),
+                              minimumSize: const Size.fromHeight(46),
+                              backgroundColor: softFill,
+                              foregroundColor: textPrimary,
+                              side: BorderSide(color: borderColor),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -272,7 +309,27 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                             onPressed: _saving || examDay == null
                                 ? null
                                 : () => _chooseStart(start, today, examDay),
-                            child: Text(DateFormat('dd/MM/yyyy').format(start)),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 16,
+                                  color: primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    DateFormat('dd/MM/yyyy').format(start),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -282,8 +339,8 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _label(context, 'Mỗi ngày'),
-                          const SizedBox(height: 8),
+                          _label('Mỗi ngày', secondaryText),
+                          const SizedBox(height: 6),
                           TextFormField(
                             key: ValueKey((
                               'review-minutes',
@@ -292,15 +349,25 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                             )),
                             initialValue: minutes,
                             enabled: selected != null && !_saving,
+                            style: TextStyle(fontSize: 14, color: textPrimary),
                             keyboardType: TextInputType.number,
                             inputFormatters: [
                               FilteringTextInputFormatter.digitsOnly,
                             ],
-                            decoration: _decoration(surface, border).copyWith(
+                            decoration: _decoration(
+                              softFill,
+                              borderColor,
+                              primary,
+                            ).copyWith(
                               suffixText: 'phút',
+                              suffixStyle: TextStyle(
+                                fontSize: 12.5,
+                                color: secondaryText,
+                              ),
                               suffixIcon: Icon(
-                                Icons.schedule,
-                                color: theme.colorScheme.primary,
+                                Icons.schedule_rounded,
+                                size: 18,
+                                color: primary,
                               ),
                             ),
                             onChanged: (value) =>
@@ -311,11 +378,14 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                _heading(context, 'Ngày bạn có thể học'),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
+                _heading('Ngày bạn có thể học', textPrimary),
+                const SizedBox(height: 10),
                 if (examDay == null)
-                  const Text('Chọn kỳ thi để xem ngày có thể học.')
+                  Text(
+                    'Chọn kỳ thi để xem ngày có thể học.',
+                    style: TextStyle(fontSize: 13, color: secondaryText),
+                  )
                 else
                   SingleChildScrollView(
                     key: ValueKey(('review-date-list', start, examDay)),
@@ -328,12 +398,16 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                             offset,
                           ).isAfter(examDay)) ...[
                             _dateCell(
-                              context,
-                              shiftStudyDay(start, offset),
-                              weekdays,
-                              surface,
+                              day: shiftStudyDay(start, offset),
+                              weekdays: weekdays,
+                              softFill: softFill,
+                              borderColor: borderColor,
+                              primary: primary,
+                              primaryOnFill: primaryOnFill,
+                              textPrimary: textPrimary,
+                              secondaryText: secondaryText,
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 8),
                           ],
                       ],
                     ),
@@ -341,14 +415,23 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
               ],
             ),
           ),
+
           const SizedBox(height: 20),
-          _heading(context, 'Phân bổ đề xuất'),
-          const SizedBox(height: 12),
+
+          // Proposal Section
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
+            child: _heading('Phân bổ đề xuất', textPrimary),
+          ),
           if (preview == null)
             const _PlanNote(text: 'Chọn kỳ thi để xem phân bổ đề xuất.')
           else
             preview.when(
-              loading: () => const LinearProgressIndicator(),
+              loading: () => LinearProgressIndicator(
+                color: primary,
+                backgroundColor: softFill,
+                borderRadius: BorderRadius.circular(999),
+              ),
               error: (error, _) => _PlanNote(
                 text: error is FormatException
                     ? error.message
@@ -365,44 +448,96 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
                     ),
                     const SizedBox(height: 8),
                   ],
+                  const SizedBox(height: 4),
                   _PlanNote(text: _summary(plan, saved: showsSaved)),
                 ],
               ),
             ),
-          const SizedBox(height: 16),
-          _heading(context, 'Kế hoạch đã lưu'),
-          const SizedBox(height: 8),
+
+          const SizedBox(height: 22),
+
+          // Saved Plans Section
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
+            child: _heading('Kế hoạch đã lưu', textPrimary),
+          ),
           plans.when(
-            loading: () => const LinearProgressIndicator(),
+            loading: () => LinearProgressIndicator(
+              color: primary,
+              backgroundColor: softFill,
+              borderRadius: BorderRadius.circular(999),
+            ),
             error: (_, _) => TextButton(
               onPressed: () => ref.invalidate(plansProvider),
+              style: TextButton.styleFrom(foregroundColor: primary),
               child: const Text('Không tải được kế hoạch. Thử lại'),
             ),
             data: (items) => items.isEmpty
-                ? const Text('Chưa có kế hoạch ôn thi.')
+                ? Text(
+                    'Chưa có kế hoạch ôn thi.',
+                    style: TextStyle(fontSize: 13, color: secondaryText),
+                  )
                 : Column(
                     children: [
                       for (final plan in items)
-                        ExpansionTile(
-                          key: PageStorageKey(plan.exam.id),
-                          initiallyExpanded:
-                              selected == null &&
-                              plan.exam.id == widget.initialExamId,
-                          tilePadding: EdgeInsets.zero,
-                          title: Text(plan.exam.courseName),
-                          subtitle: Text(
-                            'Thi ${examFormat.format(plan.exam.startsAt.toLocal())} · ${plan.minutesPerDay} phút/ngày',
-                          ),
-                          children: [
-                            for (final day in plan.days)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: _ReviewDayCard(
-                                  day: day,
-                                  examStart: plan.exam.startsAt.toLocal(),
-                                ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Material(
+                            color: surface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: BorderSide(color: borderColor),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Theme(
+                              data: theme.copyWith(
+                                dividerColor: Colors.transparent,
                               ),
-                          ],
+                              child: ExpansionTile(
+                                key: PageStorageKey(plan.exam.id),
+                                initiallyExpanded:
+                                    selected == null &&
+                                    plan.exam.id == widget.initialExamId,
+                                tilePadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 2,
+                                ),
+                                childrenPadding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  0,
+                                  12,
+                                  12,
+                                ),
+                                iconColor: primary,
+                                collapsedIconColor: secondaryText,
+                                title: Text(
+                                  plan.exam.courseName,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'Thi ${examFormat.format(plan.exam.startsAt.toLocal())} · ${plan.minutesPerDay} phút/ngày',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                                children: [
+                                  for (final day in plan.days)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: _ReviewDayCard(
+                                        day: day,
+                                        examStart: plan.exam.startsAt.toLocal(),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                     ],
                   ),
@@ -412,20 +547,21 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
     );
   }
 
-  Widget _dateCell(
-    BuildContext context,
-    DateTime day,
-    Set<int> weekdays,
-    Color surface,
-  ) {
-    final theme = Theme.of(context);
+  Widget _dateCell({
+    required DateTime day,
+    required Set<int> weekdays,
+    required Color softFill,
+    required Color borderColor,
+    required Color primary,
+    required Color primaryOnFill,
+    required Color textPrimary,
+    required Color secondaryText,
+  }) {
     final selected = weekdays.contains(day.weekday);
     final weekday = day.weekday == DateTime.sunday
         ? 'CN'
         : 'T${day.weekday + 1}';
-    final foreground = selected
-        ? theme.colorScheme.onPrimary
-        : theme.colorScheme.onSurface;
+
     void toggle() {
       setState(() {
         final updated = Set<int>.of(weekdays);
@@ -442,28 +578,39 @@ class _ExamReviewScreenState extends ConsumerState<ExamReviewScreen> {
       onTap: _saving ? null : toggle,
       child: ExcludeSemantics(
         child: Material(
-          color: selected ? theme.colorScheme.primary : surface,
-          borderRadius: BorderRadius.circular(12),
+          color: selected ? primary : softFill,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(13),
+            side: BorderSide(
+              color: selected ? primary : borderColor,
+              width: 0.9,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: ValueKey(('review-day', day)),
-            borderRadius: BorderRadius.circular(12),
             onTap: _saving ? null : toggle,
             child: SizedBox(
-              width: 83,
+              width: 68,
               height: 54,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     weekday,
-                    style: TextStyle(color: foreground, fontSize: 11),
+                    style: TextStyle(
+                      color: selected ? primaryOnFill : secondaryText,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     '${day.day}',
                     style: TextStyle(
-                      color: foreground,
+                      color: selected ? primaryOnFill : textPrimary,
                       fontSize: 16,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     ),
                   ),
                 ],
@@ -481,36 +628,48 @@ String _summary(ExamReviewPlan plan, {required bool saved}) {
   return '${saved ? 'Đã lưu · ' : ''}${topics * ExamReviewPlan.topicMinutes} phút ôn · $topics chủ đề · ${plan.days.length} buổi';
 }
 
-InputDecoration _decoration(Color surface, Color borderColor) {
+InputDecoration _decoration(
+  Color fillColor,
+  Color borderColor,
+  Color primary,
+) {
   final border = OutlineInputBorder(
     borderRadius: BorderRadius.circular(12),
     borderSide: BorderSide(color: borderColor),
   );
   return InputDecoration(
     filled: true,
-    fillColor: surface,
+    fillColor: fillColor,
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
     border: border,
     enabledBorder: border,
     disabledBorder: border,
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: primary, width: 1.5),
+    ),
     suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 42),
   );
 }
 
-Widget _label(BuildContext context, String label) => Text(
-  label,
-  style: Theme.of(
-    context,
-  ).textTheme.bodyMedium?.copyWith(fontSize: 13, fontWeight: FontWeight.w700),
-);
+Widget _label(String label, Color color) => Text(
+      label,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: color,
+      ),
+    );
 
-Widget _heading(BuildContext context, String label) => Text(
-  label,
-  style: Theme.of(
-    context,
-  ).textTheme.titleMedium?.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
-);
+Widget _heading(String label, Color color) => Text(
+      label,
+      style: TextStyle(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w800,
+        color: color,
+      ),
+    );
 
 class _ReviewDayCard extends StatelessWidget {
   const _ReviewDayCard({required this.day, required this.examStart});
@@ -519,43 +678,61 @@ class _ReviewDayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final duration = day.topics.length * ExamReviewPlan.topicMinutes;
-    return PaperCard(
-      backgroundColor: dark ? AppColors.darkSurface : AppColors.bgMain,
+
+    return Container(
       padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 60,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: primary.withValues(alpha: isDark ? 0.18 : 0.12),
+              borderRadius: BorderRadius.circular(999),
+            ),
             child: Text(
               DateFormat('dd/MM').format(day.day),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.primary,
+              style: TextStyle(
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
+                color: primary,
               ),
             ),
           ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   day.topics.join(' · '),
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  style: TextStyle(
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w700,
+                    color: textPrimary,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   '$duration phút'
                   '${DateUtils.isSameDay(day.day, examStart) ? ' · Trước ${DateFormat('HH:mm').format(examStart)}' : ''}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: dark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: secondaryText,
                   ),
                 ),
               ],
@@ -574,23 +751,47 @@ class _PlanNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return PaperCard(
-      backgroundColor: dark
-          ? AppColors.darkSurfaceElevated
-          : warning
-          ? AppColors.bgWarm
-          : AppColors.successSurface,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final accent = warning
+        ? AppColors.danger
+        : (isDark ? const Color(0xFFAEC493) : AppColors.success);
+    final bg = warning
+        ? AppColors.danger.withValues(alpha: isDark ? 0.18 : 0.1)
+        : (isDark
+            ? AppColors.success.withValues(alpha: 0.18)
+            : AppColors.successSurface);
+
+    return Container(
       padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: (warning ? AppColors.danger : AppColors.success)
+              .withValues(alpha: 0.35),
+        ),
+      ),
       child: Row(
         children: [
           Icon(
-            Icons.info_outline,
-            color: Theme.of(context).colorScheme.primary,
+            warning ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
+            color: warning ? accent : primary,
             size: 18,
           ),
           const SizedBox(width: 8),
-          Expanded(child: Text(text)),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: textPrimary,
+              ),
+            ),
+          ),
         ],
       ),
     );

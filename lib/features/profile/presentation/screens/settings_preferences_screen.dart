@@ -4,11 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/theme/theme_controller.dart';
-import '../../../../core/widgets/paper_card.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../controllers/profile_controller.dart';
 
-/// Màn hình 08.10 - 08.14: Thông báo đẩy, Lịch nhắc học tập, Giao diện (Dark Mode + Cỡ chữ) & Ngôn ngữ (VI/EN).
+/// Thông báo đẩy, Lịch nhắc học tập, Giao diện (Dark Mode + Cỡ chữ) & Ngôn ngữ (VI/EN).
 class SettingsPreferencesScreen extends ConsumerStatefulWidget {
   final int initialTab;
 
@@ -43,6 +42,20 @@ class _SettingsPreferencesScreenState
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
+    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
+    final softFill =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final warmFill =
+        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final secondaryText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final dividerColor = textPrimary.withValues(alpha: 0.08);
+
     final prefs = ref.watch(themeControllerProvider);
     final l10n = AppStrings.fromLocale(prefs.locale);
     final bundle = ref.watch(profileControllerProvider).bundle;
@@ -50,73 +63,175 @@ class _SettingsPreferencesScreenState
         bundle?.profile.notificationSettings ?? const NotificationSettings();
 
     return Scaffold(
+      backgroundColor: canvas,
       appBar: AppBar(
-        title: Text(l10n.settingsTitle),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            Tab(text: l10n.notificationsTab),
-            Tab(text: l10n.appearanceTab),
-          ],
+        backgroundColor: canvas,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          l10n.settingsTitle,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: textPrimary,
+          ),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(46),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: borderColor, width: 0.8),
+              ),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              labelColor: primary,
+              unselectedLabelColor: secondaryText,
+              indicatorColor: primary,
+              indicatorWeight: 2.5,
+              dividerColor: Colors.transparent,
+              labelStyle: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+              tabs: [
+                Tab(text: l10n.notificationsTab),
+                Tab(text: l10n.appearanceTab),
+              ],
+            ),
+          ),
         ),
       ),
       body: TabBarView(
         controller: _tabController,
         children: [
-          // Tab 1: Thông báo & Lịch nhắc học tập (08.10 - 08.11)
+          // Tab 1: Thông báo & Lịch nhắc học tập
           ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
-              const Text(
-                'Thông báo đẩy',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  'Thông báo đẩy',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              PaperCard(
+              Material(
+                color: surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: borderColor),
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Bật thông báo đẩy'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      title: Text(
+                        'Bật thông báo đẩy',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: notifs.pushEnabled,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updateNotifications(notifs.copyWith(pushEnabled: v)),
                     ),
-                    const Divider(),
+                    _SettingsDivider(color: dividerColor),
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Tin nhắn mới'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      title: Text(
+                        'Tin nhắn mới',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: notifs.messages,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updateNotifications(notifs.copyWith(messages: v)),
                     ),
-                    const Divider(),
+                    _SettingsDivider(color: dividerColor),
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Lời mời kết bạn'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      title: Text(
+                        'Lời mời kết bạn',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: notifs.friendRequests,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updateNotifications(
                             notifs.copyWith(friendRequests: v),
                           ),
                     ),
-                    const Divider(),
+                    _SettingsDivider(color: dividerColor),
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Bình luận & tương tác'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      title: Text(
+                        'Bình luận & tương tác',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: notifs.comments,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updateNotifications(notifs.copyWith(comments: v)),
                     ),
-                    const Divider(),
+                    _SettingsDivider(color: dividerColor),
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Âm thanh thông báo'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      title: Text(
+                        'Âm thanh thông báo',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: notifs.sound,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updateNotifications(notifs.copyWith(sound: v)),
@@ -124,71 +239,132 @@ class _SettingsPreferencesScreenState
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Lịch nhắc nhở học tập định kỳ',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+
+              const SizedBox(height: 18),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  'Lịch nhắc nhở học tập định kỳ',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              PaperCard(
+              Material(
+                color: surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: borderColor),
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Nhắc lịch học & deadline'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      title: Text(
+                        'Nhắc lịch học & deadline',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: notifs.studyReminders,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updateNotifications(
                             notifs.copyWith(studyReminders: v),
                           ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Nhắc trước giờ học:',
-                      style:
-                          TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 6),
-                    SegmentedButton<int>(
-                      segments: const [
-                        ButtonSegment(value: 5, label: Text('5 phút')),
-                        ButtonSegment(value: 15, label: Text('15 phút')),
-                        ButtonSegment(value: 30, label: Text('30 phút')),
-                      ],
-                      selected: {notifs.classRemindMinutes},
-                      onSelectionChanged: (s) => ref
-                          .read(profileControllerProvider.notifier)
-                          .updateNotifications(
-                            notifs.copyWith(classRemindMinutes: s.first),
+                    _SettingsDivider(color: dividerColor),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Nhắc trước giờ học:',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: secondaryText,
+                            ),
                           ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Nhắc trước hạn deadline:',
-                      style:
-                          TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 6),
-                    SegmentedButton<int>(
-                      segments: const [
-                        ButtonSegment(value: 1, label: Text('1 ngày')),
-                        ButtonSegment(value: 2, label: Text('2 ngày')),
-                        ButtonSegment(value: 3, label: Text('3 ngày')),
-                      ],
-                      selected: {notifs.deadlineRemindDays},
-                      onSelectionChanged: (s) => ref
-                          .read(profileControllerProvider.notifier)
-                          .updateNotifications(
-                            notifs.copyWith(deadlineRemindDays: s.first),
+                          const SizedBox(height: 8),
+                          _PillSegmentedBar<int>(
+                            currentValue: notifs.classRemindMinutes,
+                            items: const [
+                              _SegmentOption(value: 5, label: '5 phút'),
+                              _SegmentOption(value: 15, label: '15 phút'),
+                              _SegmentOption(value: 30, label: '30 phút'),
+                            ],
+                            trackColor: softFill,
+                            activeColor: surface,
+                            borderColor: borderColor,
+                            activeText: textPrimary,
+                            inactiveText: secondaryText,
+                            isDark: isDark,
+                            onSelect: (val) => ref
+                                .read(profileControllerProvider.notifier)
+                                .updateNotifications(
+                                  notifs.copyWith(classRemindMinutes: val),
+                                ),
                           ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Nhắc trước hạn deadline:',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: secondaryText,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          _PillSegmentedBar<int>(
+                            currentValue: notifs.deadlineRemindDays,
+                            items: const [
+                              _SegmentOption(value: 1, label: '1 ngày'),
+                              _SegmentOption(value: 2, label: '2 ngày'),
+                              _SegmentOption(value: 3, label: '3 ngày'),
+                            ],
+                            trackColor: softFill,
+                            activeColor: surface,
+                            borderColor: borderColor,
+                            activeText: textPrimary,
+                            inactiveText: secondaryText,
+                            isDark: isDark,
+                            onSelect: (val) => ref
+                                .read(profileControllerProvider.notifier)
+                                .updateNotifications(
+                                  notifs.copyWith(deadlineRemindDays: val),
+                                ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
+                    _SettingsDivider(color: dividerColor),
                     SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Tự động nhắc lại hằng ngày'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      title: Text(
+                        'Tự động nhắc lại hằng ngày',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
                       value: notifs.dailyRepeat,
+                      activeThumbColor: primary,
                       onChanged: (v) => ref
                           .read(profileControllerProvider.notifier)
                           .updateNotifications(notifs.copyWith(dailyRepeat: v)),
@@ -199,73 +375,114 @@ class _SettingsPreferencesScreenState
             ],
           ),
 
-          // Tab 2: Giao diện & Ngôn ngữ (08.13 - 08.14)
+          // Tab 2: Giao diện & Ngôn ngữ
           ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
-              Text(
-                l10n.themeModeLabel,
-                style:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  l10n.themeModeLabel,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: [
-                  ButtonSegment(
+              _PillSegmentedBar<String>(
+                currentValue: prefs.themeModeKey,
+                items: [
+                  _SegmentOption(
                     value: 'light',
-                    label: Text(l10n.themeLight),
-                    icon: const Icon(Icons.light_mode_outlined),
+                    label: l10n.themeLight,
+                    icon: Icons.light_mode_outlined,
                   ),
-                  ButtonSegment(
+                  _SegmentOption(
                     value: 'dark',
-                    label: Text(l10n.themeDark),
-                    icon: const Icon(Icons.dark_mode_outlined),
+                    label: l10n.themeDark,
+                    icon: Icons.dark_mode_outlined,
                   ),
-                  ButtonSegment(
+                  _SegmentOption(
                     value: 'system',
-                    label: Text(l10n.themeSystem),
-                    icon: const Icon(Icons.phone_android_outlined),
+                    label: l10n.themeSystem,
+                    icon: Icons.phone_android_outlined,
                   ),
                 ],
-                selected: {prefs.themeModeKey},
-                onSelectionChanged: (s) => ref
+                trackColor: softFill,
+                activeColor: surface,
+                borderColor: borderColor,
+                activeText: textPrimary,
+                inactiveText: secondaryText,
+                isDark: isDark,
+                onSelect: (val) => ref
                     .read(profileControllerProvider.notifier)
                     .updateAppearance(
-                      themeMode: s.first,
+                      themeMode: val,
                       fontScale: prefs.fontScaleKey,
                       reduceMotion: prefs.reduceMotion,
                       language: prefs.languageMode,
                     ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                l10n.fontSizeLabel,
-                style:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+
+              const SizedBox(height: 18),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  l10n.fontSizeLabel,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: [
-                  ButtonSegment(value: 'small', label: Text(l10n.fontSmall)),
-                  ButtonSegment(value: 'medium', label: Text(l10n.fontMedium)),
-                  ButtonSegment(value: 'large', label: Text(l10n.fontLarge)),
+              _PillSegmentedBar<String>(
+                currentValue: prefs.fontScaleKey,
+                items: [
+                  _SegmentOption(value: 'small', label: l10n.fontSmall),
+                  _SegmentOption(value: 'medium', label: l10n.fontMedium),
+                  _SegmentOption(value: 'large', label: l10n.fontLarge),
                 ],
-                selected: {prefs.fontScaleKey},
-                onSelectionChanged: (s) => ref
+                trackColor: softFill,
+                activeColor: surface,
+                borderColor: borderColor,
+                activeText: textPrimary,
+                inactiveText: secondaryText,
+                isDark: isDark,
+                onSelect: (val) => ref
                     .read(profileControllerProvider.notifier)
                     .updateAppearance(
                       themeMode: prefs.themeModeKey,
-                      fontScale: s.first,
+                      fontScale: val,
                       reduceMotion: prefs.reduceMotion,
                       language: prefs.languageMode,
                     ),
               ),
-              const SizedBox(height: 12),
-              PaperCard(
+
+              const SizedBox(height: 14),
+              Material(
+                color: surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: borderColor),
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.reduceMotionLabel),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  title: Text(
+                    l10n.reduceMotionLabel,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
+                  ),
                   value: prefs.reduceMotion,
+                  activeThumbColor: primary,
                   onChanged: (v) => ref
                       .read(profileControllerProvider.notifier)
                       .updateAppearance(
@@ -276,60 +493,94 @@ class _SettingsPreferencesScreenState
                       ),
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                l10n.languageLabel,
-                style:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+
+              const SizedBox(height: 18),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(
+                  l10n.languageLabel,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: [
-                  ButtonSegment(value: 'vi', label: Text(l10n.langVi)),
-                  ButtonSegment(value: 'en', label: Text(l10n.langEn)),
-                  ButtonSegment(value: 'system', label: Text(l10n.langSystem)),
+              _PillSegmentedBar<String>(
+                currentValue: prefs.languageMode,
+                items: [
+                  _SegmentOption(value: 'vi', label: l10n.langVi),
+                  _SegmentOption(value: 'en', label: l10n.langEn),
+                  _SegmentOption(value: 'system', label: l10n.langSystem),
                 ],
-                selected: {prefs.languageMode},
-                onSelectionChanged: (s) => ref
+                trackColor: softFill,
+                activeColor: surface,
+                borderColor: borderColor,
+                activeText: textPrimary,
+                inactiveText: secondaryText,
+                isDark: isDark,
+                onSelect: (val) => ref
                     .read(profileControllerProvider.notifier)
                     .updateAppearance(
                       themeMode: prefs.themeModeKey,
                       fontScale: prefs.fontScaleKey,
                       reduceMotion: prefs.reduceMotion,
-                      language: s.first,
+                      language: val,
                     ),
               ),
-              const SizedBox(height: 18),
-              PaperCard(
-                backgroundColor:
-                    isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm,
+
+              const SizedBox(height: 20),
+
+              // Live Preview Card
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: warmFill,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: borderColor),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        Icon(
-                          Icons.preview_outlined,
-                          color: isDark
-                              ? AppColors.darkPrimary
-                              : AppColors.primary,
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: surface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: borderColor),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.preview_outlined,
+                            size: 18,
+                            color: primary,
+                          ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          l10n.previewTitle,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.previewTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: textPrimary,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Text(
                       l10n.previewBody,
                       style: TextStyle(
                         fontSize: 13 * prefs.fontScale,
-                        height: 1.4,
+                        height: 1.48,
+                        color: textPrimary,
                       ),
                     ),
                   ],
@@ -338,6 +589,131 @@ class _SettingsPreferencesScreenState
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SettingsDivider extends StatelessWidget {
+  final Color color;
+
+  const _SettingsDivider({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Divider(
+      height: 1,
+      thickness: 1,
+      indent: 14,
+      endIndent: 14,
+      color: color,
+    );
+  }
+}
+
+class _SegmentOption<T> {
+  final T value;
+  final String label;
+  final IconData? icon;
+
+  const _SegmentOption({
+    required this.value,
+    required this.label,
+    this.icon,
+  });
+}
+
+class _PillSegmentedBar<T> extends StatelessWidget {
+  final T currentValue;
+  final List<_SegmentOption<T>> items;
+  final Color trackColor;
+  final Color activeColor;
+  final Color borderColor;
+  final Color activeText;
+  final Color inactiveText;
+  final bool isDark;
+  final ValueChanged<T> onSelect;
+
+  const _PillSegmentedBar({
+    required this.currentValue,
+    required this.items,
+    required this.trackColor,
+    required this.activeColor,
+    required this.borderColor,
+    required this.activeText,
+    required this.inactiveText,
+    required this.isDark,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: trackColor,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: borderColor, width: 0.8),
+      ),
+      child: Row(
+        children: items.map((entry) {
+          final active = currentValue == entry.value;
+          return Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onSelect(entry.value),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: active ? activeColor : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: Colors.black
+                                .withValues(alpha: isDark ? 0.28 : 0.07),
+                            blurRadius: 6,
+                            offset: const Offset(0, 1),
+                          ),
+                        ]
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (entry.icon != null) ...[
+                      Icon(
+                        entry.icon,
+                        size: 15,
+                        color: active ? activeText : inactiveText,
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Flexible(
+                      child: Text(
+                        entry.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight:
+                              active ? FontWeight.w700 : FontWeight.w600,
+                          color: active ? activeText : inactiveText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
