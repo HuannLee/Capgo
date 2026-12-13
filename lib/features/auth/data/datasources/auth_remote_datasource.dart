@@ -78,10 +78,6 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }
 
   @override
-  bool get hasActiveSession =>
-      EnvConfig.isSupabaseConfigured && _client.auth.currentSession != null;
-
-  @override
   Future<UserProfileModel> login(String email, String password) async {
     if (!EnvConfig.isSupabaseConfigured) {
       throw const ServerException('Chưa cấu hình Supabase URL/Key.');
@@ -220,16 +216,6 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     }
 
     return profile;
-  }
-
-  @override
-  Future<void> seedDemoDataIfNeeded() async {
-    if (!hasActiveSession) return;
-    try {
-      await _client.rpc('seed_capgo_demo_for_current_user');
-    } catch (_) {
-      // Bỏ qua nếu SQL seed chưa được chạy hoặc không cần thiết
-    }
   }
 
   @override
