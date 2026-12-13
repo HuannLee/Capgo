@@ -358,7 +358,11 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen>
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  _labels[_timer.mode]!,
+                                  _timer.running
+                                      ? 'Đang chạy'
+                                      : _timer.active
+                                      ? 'Đang tạm dừng'
+                                      : 'Sẵn sàng',
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,

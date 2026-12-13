@@ -449,12 +449,15 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   disabledForegroundColor:
                       secondaryText.withValues(alpha: 0.45),
                   side: BorderSide(color: borderColor),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   minimumSize: const Size(0, 44),
                   shape: const StadiumBorder(),
                 ),
                 icon: const Icon(Icons.chevron_left_rounded, size: 19),
                 label: const Text(
                   'Câu trước',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -474,17 +477,22 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         ? borderColor
                         : primary.withValues(alpha: 0.5),
                   ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   minimumSize: const Size(0, 44),
                   shape: const StadiumBorder(),
                 ),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      'Câu sau',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Text(
+                        'Câu sau',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     SizedBox(width: 4),

@@ -125,17 +125,17 @@ class _StudyDeadlineDetailScreenState
     return ListView(
       padding: EdgeInsets.fromLTRB(
         16,
-        8,
+        4,
         16,
-        28 + MediaQuery.paddingOf(context).bottom,
+        20 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         // Hero Assignment Summary Card
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: warmFill,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: borderColor),
           ),
           child: Column(
@@ -149,7 +149,7 @@ class _StudyDeadlineDetailScreenState
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 4,
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
                       color: surface,
@@ -168,7 +168,7 @@ class _StudyDeadlineDetailScreenState
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 4,
+                      vertical: 3,
                     ),
                     decoration: BoxDecoration(
                       color: isSubmitted
@@ -187,27 +187,27 @@ class _StudyDeadlineDetailScreenState
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Text(
                 deadline.title,
                 style: TextStyle(
-                  fontSize: 18.5,
+                  fontSize: 17.5,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.25,
-                  height: 1.3,
+                  height: 1.25,
                   color: textPrimary,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
+                  horizontal: 10,
+                  vertical: 8,
                 ),
                 decoration: BoxDecoration(
                   color: surface,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: borderColor),
                 ),
                 child: Row(
@@ -222,7 +222,7 @@ class _StudyDeadlineDetailScreenState
                       child: Text(
                         'Hạn nộp ${deadline.formattedDue}',
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: textPrimary,
                         ),
@@ -235,7 +235,7 @@ class _StudyDeadlineDetailScreenState
           ),
         ),
 
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
 
         // Requirements Card
         _DetailSectionCard(
@@ -252,7 +252,7 @@ class _StudyDeadlineDetailScreenState
                 : description,
             style: TextStyle(
               fontSize: 13.5,
-              height: 1.5,
+              height: 1.4,
               color: description == null || description.isEmpty
                   ? secondaryText
                   : textPrimary,
@@ -260,7 +260,7 @@ class _StudyDeadlineDetailScreenState
           ),
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
         // Instructor Material Card
         _DetailSectionCard(
@@ -279,7 +279,7 @@ class _StudyDeadlineDetailScreenState
                       foregroundColor: primary,
                       backgroundColor: softFill,
                       side: BorderSide(color: borderColor),
-                      minimumSize: const Size(double.infinity, 44),
+                      minimumSize: const Size(double.infinity, 40),
                       shape: const StadiumBorder(),
                     ),
                     icon: const Icon(Icons.open_in_new_rounded, size: 18),
@@ -304,7 +304,7 @@ class _StudyDeadlineDetailScreenState
                 ),
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
         // Submission Card
         _DetailSectionCard(
@@ -606,7 +606,7 @@ class _DetailSectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: surface,
         borderRadius: BorderRadius.circular(16),
@@ -618,21 +618,21 @@ class _DetailSectionCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: softFill,
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 alignment: Alignment.center,
-                child: Icon(icon, size: 17, color: primary),
+                child: Icon(icon, size: 16, color: primary),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w800,
                     color: textPrimary,
                   ),
@@ -644,7 +644,7 @@ class _DetailSectionCard extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           child,
         ],
       ),
