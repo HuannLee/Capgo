@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../constants/app_colors.dart';
 import '../di/injection_container.dart';
+import '../l10n/app_strings.dart';
 import '../network/network_info.dart';
 
 /// 5-tab Bottom Navigation khớp Figma (`00. COMPONENT - BOTTOM NAVIGATION`).
@@ -29,6 +30,7 @@ class _CapGoShellState extends State<CapGoShell> {
   Widget build(BuildContext context) {
     final idx = _currentIndex(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final l10n = AppStrings.of(context);
 
     return Scaffold(
       body: Column(
@@ -43,16 +45,17 @@ class _CapGoShellState extends State<CapGoShell> {
                 color: AppColors.bgWarm,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: const SafeArea(
+                child: SafeArea(
                   bottom: false,
                   child: Row(
                     children: [
-                      Icon(Icons.cloud_off, size: 15, color: AppColors.primary),
-                      SizedBox(width: 8),
+                      const Icon(Icons.cloud_off,
+                          size: 15, color: AppColors.primary),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Đang hoạt động Offline — Thay đổi được lưu vào SQLite & tự đồng bộ khi có mạng.',
-                          style: TextStyle(
+                          l10n.offlineBanner,
+                          style: const TextStyle(
                             fontSize: 11,
                             color: AppColors.textPrimary,
                             fontWeight: FontWeight.w600,
@@ -74,44 +77,76 @@ class _CapGoShellState extends State<CapGoShell> {
           border: Border(
             top: BorderSide(
               color: isDark ? AppColors.darkBorder : AppColors.border,
+              width: 0.8,
             ),
           ),
         ),
-        child: NavigationBar(
-          selectedIndex: idx,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          indicatorColor: AppColors.bgWarm,
-          height: 66,
-          onDestinationSelected: (i) => context.go(_tabs[i]),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home, color: AppColors.primary),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline),
-              selectedIcon: Icon(Icons.chat_bubble, color: AppColors.primary),
-              label: 'Chat',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.grid_view_outlined),
-              selectedIcon: Icon(Icons.grid_view, color: AppColors.primary),
-              label: 'Tiện ích',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.sports_esports_outlined),
-              selectedIcon:
-                  Icon(Icons.sports_esports, color: AppColors.primary),
-              label: 'Giải trí',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.menu),
-              selectedIcon: Icon(Icons.menu, color: AppColors.primary),
-              label: 'Menu',
-            ),
-          ],
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            indicatorColor:
+                isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm,
+            labelTextStyle: WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(WidgetState.selected);
+              return TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected
+                    ? (isDark ? AppColors.darkPrimary : AppColors.primary)
+                    : (isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.textSecondary),
+              );
+            }),
+          ),
+          child: NavigationBar(
+            selectedIndex: idx,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            height: 64,
+            onDestinationSelected: (i) => context.go(_tabs[i]),
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: Icon(
+                  Icons.home_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabHome,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.chat_bubble_outline_rounded),
+                selectedIcon: Icon(
+                  Icons.chat_bubble_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabChat,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.grid_view_outlined),
+                selectedIcon: Icon(
+                  Icons.grid_view_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabUtilities,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.sports_esports_outlined),
+                selectedIcon: Icon(
+                  Icons.sports_esports_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabGames,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.menu_rounded),
+                selectedIcon: Icon(
+                  Icons.menu_rounded,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                ),
+                label: l10n.tabMenu,
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -10,5 +10,9 @@ class CacheException implements Exception {
 
 class AuthException implements Exception {
   final String message;
-  const AuthException([this.message = 'Xác thực tài khoản thất bại.']);
+  final String? code;
+  const AuthException([
+    this.message = 'Xác thực tài khoản thất bại.',
+    this.code,
+  ]);
 }

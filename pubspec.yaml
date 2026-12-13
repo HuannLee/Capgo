@@ -36,6 +36,8 @@ dependencies:
 
   # PDF, Files, QR, Notifications, Audio, WebRTC
   file_picker: ^9.2.0
+  open_filex: ^4.7.0
+  url_launcher: ^6.3.3
   pdfx: ^2.8.0
   pdf: ^3.11.3
   printing: ^5.14.2
@@ -49,7 +51,12 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.0
   mocktail: ^1.0.4
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/documents/
+    - assets/audio/rain.wav
+    - assets/study/quiz_questions.json

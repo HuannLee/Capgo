@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/vku_constants.dart';
 import '../controllers/auth_controller.dart';
 
-/// Màn hình 01.02 - Đăng ký tài khoản (tinh giản theo quyết định B1).
+/// Màn hình 01.02 - Đăng ký tài khoản dành riêng cho sinh viên VKU.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
@@ -17,18 +18,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _nameController = TextEditingController();
   final _studentIdController = TextEditingController();
   final _classController = TextEditingController();
-  final _schoolController =
-      TextEditingController(text: 'Đại học CNTT & TT Việt - Hàn (VKU)');
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  String? _selectedMajor;
   bool _acceptedTerms = true;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
     _nameController.dispose();
     _studentIdController.dispose();
     _classController.dispose();
-    _schoolController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -39,7 +39,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           fullName: _nameController.text,
           studentId: _studentIdController.text,
           className: _classController.text,
-          university: _schoolController.text,
+          major: _selectedMajor ?? '',
+          university: VkuConstants.universityName,
           email: _emailController.text,
           password: _passwordController.text,
           acceptedTerms: _acceptedTerms,
@@ -69,12 +70,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Bắt đầu hành trình của bạn',
+                'Bắt đầu hành trình tại VKU',
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               const Text(
-                'Thông tin học tập giúp bạn kết nối đúng bạn học và môn học.',
+                'Dành riêng cho sinh viên Đại học CNTT & TT Việt - Hàn (VKU).',
                 style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 20),
@@ -89,7 +90,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     child: _LabeledField(
                       label: 'Mã sinh viên *',
                       controller: _studentIdController,
-                      hint: 'SV240001',
+                      hint: '23IT.B061',
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -97,27 +98,62 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     child: _LabeledField(
                       label: 'Lớp *',
                       controller: _classController,
-                      hint: 'CNTT 24A',
+                      hint: '23GITB',
                     ),
                   ),
                 ],
               ),
-              _LabeledField(
-                label: 'Trường đang theo học *',
-                controller: _schoolController,
-                hint: 'Trường Đại học',
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Ngành học tại VKU *',
+                      style:
+                          TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedMajor,
+                      isExpanded: true,
+                      hint: const Text('Chọn ngành học của bạn'),
+                      items: VkuConstants.majors
+                          .map(
+                            (m) => DropdownMenuItem<String>(
+                              value: m,
+                              child: Text(m, overflow: TextOverflow.ellipsis),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) => setState(() => _selectedMajor = v),
+                    ),
+                  ],
+                ),
               ),
               _LabeledField(
                 label: 'Email đăng ký *',
                 controller: _emailController,
-                hint: 'nguyenan@example.com',
+                hint: 'sinhvien@vku.udn.vn',
                 keyboardType: TextInputType.emailAddress,
               ),
               _LabeledField(
                 label: 'Mật khẩu *',
                 controller: _passwordController,
                 hint: 'Tạo mật khẩu từ 8 ký tự',
-                obscureText: true,
+                obscureText: _obscurePassword,
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
+                  onPressed: () {
+                    setState(() => _obscurePassword = !_obscurePassword);
+                  },
+                ),
               ),
               Row(
                 children: [
@@ -163,6 +199,7 @@ class _LabeledField extends StatelessWidget {
   final String hint;
   final bool obscureText;
   final TextInputType? keyboardType;
+  final Widget? suffixIcon;
 
   const _LabeledField({
     required this.label,
@@ -170,6 +207,7 @@ class _LabeledField extends StatelessWidget {
     required this.hint,
     this.obscureText = false,
     this.keyboardType,
+    this.suffixIcon,
   });
 
   @override
@@ -188,7 +226,10 @@ class _LabeledField extends StatelessWidget {
             controller: controller,
             obscureText: obscureText,
             keyboardType: keyboardType,
-            decoration: InputDecoration(hintText: hint),
+            decoration: InputDecoration(
+              hintText: hint,
+              suffixIcon: suffixIcon,
+            ),
           ),
         ],
       ),

@@ -1,0 +1,24 @@
+appId: vn.udn.vku.capgo
+---
+- launchApp:
+    clearState: true
+- assertVisible: "CapGo"
+- tapOn:
+    id: "login_demo_button"
+- assertVisible: "Tiện ích"
+- tapOn: "Tiện ích"
+- tapOn: "Tài chính sinh viên"
+- assertVisible: "Tài chính sinh viên"
+- tapOn: "Quét OCR"
+- assertVisible: "Quét hóa đơn tự động"
+- back
+- back
+- tapOn: "Giải trí"
+- assertVisible: "Your break. Your pace."
+- tapOn: "Cờ Caro (XO) · 3 × 3"
+- assertVisible: "Chơi ván mới"
+- back
+- tapOn: "Menu"
+- assertVisible: "Trang cá nhân"
+- tapOn: "Trang cá nhân"
+- assertVisible: "Hồ sơ cá nhân"

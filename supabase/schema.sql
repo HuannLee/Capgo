@@ -666,7 +666,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = public
 AS $$
 BEGIN
-  INSERT INTO public.profiles (id, full_name, username, email, student_id, class_name, university)
+  INSERT INTO public.profiles (id, full_name, username, email, student_id, class_name, major, university)
   VALUES (
     NEW.id,
     COALESCE(NEW.raw_user_meta_data->>'full_name', 'Sinh viên CapGo'),
@@ -674,6 +674,7 @@ BEGIN
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'student_id', 'SV240001'),
     COALESCE(NEW.raw_user_meta_data->>'class_name', 'CNTT 24A'),
+    COALESCE(NEW.raw_user_meta_data->>'major', 'Công nghệ thông tin'),
     COALESCE(NEW.raw_user_meta_data->>'university', 'Đại học CNTT & TT Việt - Hàn (VKU)')
   )
   ON CONFLICT (id) DO NOTHING;
@@ -743,6 +744,12 @@ BEGIN
   END LOOP;
 END $$;
 
+-- Explicit schema & table grants (required for newer Supabase publishable keys)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
+
 -- 1. Profiles: authenticated users can read profiles; users manage own profile
 CREATE POLICY "Profiles readable by authenticated" ON public.profiles
   FOR SELECT TO authenticated USING (TRUE);
@@ -790,44 +797,73 @@ CREATE POLICY "Friendships visible to participants" ON public.friendships
   USING (auth.uid() = requester_id OR auth.uid() = addressee_id)
   WITH CHECK (auth.uid() = requester_id OR auth.uid() = addressee_id);
 
--- 4. Group Chat, Polls & Video Calls (Member-scoped RLS)
+-- 4. Group Chat, Polls & Video Calls (Non-recursive Member-scoped RLS)
+CREATE OR REPLACE FUNCTION public.is_conversation_member(conv_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.conversation_members cm
+    WHERE cm.conversation_id = conv_id AND cm.user_id = auth.uid()
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_conversation_admin(conv_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.conversation_members cm
+    WHERE cm.conversation_id = conv_id
+      AND cm.user_id = auth.uid()
+      AND cm.role IN ('admin', 'moderator')
+  );
+$$;
+
+DROP POLICY IF EXISTS "Members view conversations" ON public.conversations;
 CREATE POLICY "Members view conversations" ON public.conversations
   FOR SELECT TO authenticated USING (
-    created_by = auth.uid() OR
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = id AND cm.user_id = auth.uid())
+    created_by = auth.uid() OR public.is_conversation_member(id)
   );
+DROP POLICY IF EXISTS "Users create conversations" ON public.conversations;
 CREATE POLICY "Users create conversations" ON public.conversations
   FOR INSERT TO authenticated WITH CHECK (auth.uid() = created_by);
-CREATE POLICY "Admins update conversations" ON public.conversations
+DROP POLICY IF EXISTS "Admins update conversations" ON public.conversations;
+DROP POLICY IF EXISTS "Members update conversations" ON public.conversations;
+CREATE POLICY "Members update conversations" ON public.conversations
   FOR UPDATE TO authenticated USING (
-    created_by = auth.uid() OR
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = id AND cm.user_id = auth.uid() AND cm.role IN ('admin','moderator'))
+    created_by = auth.uid() OR public.is_conversation_member(id)
   );
 
+DROP POLICY IF EXISTS "Members view membership" ON public.conversation_members;
 CREATE POLICY "Members view membership" ON public.conversation_members
   FOR SELECT TO authenticated USING (
-    user_id = auth.uid() OR
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid())
+    user_id = auth.uid() OR public.is_conversation_member(conversation_id)
   );
+DROP POLICY IF EXISTS "Members manage membership" ON public.conversation_members;
 CREATE POLICY "Members manage membership" ON public.conversation_members
   FOR ALL TO authenticated USING (
-    user_id = auth.uid() OR
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid() AND cm.role = 'admin')
+    user_id = auth.uid() OR public.is_conversation_admin(conversation_id)
   ) WITH CHECK (TRUE);
 
+DROP POLICY IF EXISTS "Members access messages" ON public.messages;
 CREATE POLICY "Members access messages" ON public.messages
   FOR ALL TO authenticated USING (
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid())
+    public.is_conversation_member(conversation_id)
   ) WITH CHECK (auth.uid() = sender_id);
 
+DROP POLICY IF EXISTS "Members access group polls" ON public.group_polls;
 CREATE POLICY "Members access group polls" ON public.group_polls
   FOR ALL TO authenticated USING (
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid())
+    public.is_conversation_member(conversation_id)
   ) WITH CHECK (auth.uid() = creator_id);
 
+DROP POLICY IF EXISTS "Members access call sessions" ON public.call_sessions;
 CREATE POLICY "Members access call sessions" ON public.call_sessions
   FOR ALL TO authenticated USING (
-    EXISTS (SELECT 1 FROM public.conversation_members cm WHERE cm.conversation_id = conversation_id AND cm.user_id = auth.uid())
+    public.is_conversation_member(conversation_id)
   ) WITH CHECK (auth.uid() = initiator_id);
 
 -- 5. Communities, Events, Campus, Finance Group & Games
@@ -875,3 +911,32 @@ INSERT INTO storage.buckets (id, name, public) VALUES
   ('receipts', 'receipts', FALSE),
   ('lost-found', 'lost-found', TRUE)
 ON CONFLICT (id) DO NOTHING;
+
+-- RLS Policies cho Supabase Storage (avatars, post-images, lost-found)
+DROP POLICY IF EXISTS "Public buckets readable" ON storage.objects;
+CREATE POLICY "Public buckets readable" ON storage.objects
+  FOR SELECT USING (bucket_id IN ('avatars', 'post-images', 'lost-found'));
+
+DROP POLICY IF EXISTS "Authenticated users upload own media" ON storage.objects;
+CREATE POLICY "Authenticated users upload own media" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id IN ('avatars', 'post-images', 'lost-found')
+    AND auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+DROP POLICY IF EXISTS "Authenticated users update own media" ON storage.objects;
+CREATE POLICY "Authenticated users update own media" ON storage.objects
+  FOR UPDATE TO authenticated
+  USING (
+    bucket_id IN ('avatars', 'post-images', 'lost-found')
+    AND auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+DROP POLICY IF EXISTS "Authenticated users delete own media" ON storage.objects;
+CREATE POLICY "Authenticated users delete own media" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (
+    bucket_id IN ('avatars', 'post-images', 'lost-found')
+    AND auth.uid()::text = (storage.foldername(name))[1]
+  );

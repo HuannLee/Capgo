@@ -59,7 +59,7 @@ class CapGoApp extends ConsumerWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: prefs.themeMode,
-      locale: prefs.locale,
+      locale: prefs.languageMode == 'system' ? null : prefs.locale,
       supportedLocales: const [Locale('vi'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -71,6 +71,7 @@ class CapGoApp extends ConsumerWidget {
         return MediaQuery(
           data: media.copyWith(
             textScaler: TextScaler.linear(prefs.fontScale),
+            disableAnimations: prefs.reduceMotion,
           ),
           child: child ?? const SizedBox.shrink(),
         );
