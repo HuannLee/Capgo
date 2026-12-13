@@ -38,6 +38,7 @@ abstract class FeedLocalDataSource {
   Future<void> removeSearchQuery(String query);
   Future<void> clearSearchHistory();
   Future<List<SearchResultItem>> searchLocal({
+    required String? documentOwner,
     required String query,
     required SearchFilter filter,
   });
@@ -554,6 +555,7 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
 
   @override
   Future<List<SearchResultItem>> searchLocal({
+    required String? documentOwner,
     required String query,
     required SearchFilter filter,
   }) async {
@@ -633,7 +635,11 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
 
     // Thêm từ documents_local nếu có
     final db = await _db.database;
-    final docRows = await db.query('documents_local');
+    final docRows = await db.query(
+      'documents_local',
+      where: 'user_id = ?',
+      whereArgs: [documentOwner],
+    );
     for (final d in docRows) {
       results.add(
         SearchResultItem(
@@ -642,9 +648,9 @@ class FeedLocalDataSourceImpl implements FeedLocalDataSource {
           title: (d['title'] as String?) ?? 'Tài liệu',
           subtitle: (d['content_text'] as String?) ?? 'Tài liệu học tập',
           targetRoute: '/utilities',
-          isSaved: true,
+          isSaved: d['is_saved'] == 1,
           hasAttachment: true,
-          isInClass: true,
+          isInClass: d['access_level'] == 'class',
           createdAt: DateTime.tryParse((d['updated_at'] as String?) ?? '') ??
               now,
         ),

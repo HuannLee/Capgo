@@ -266,6 +266,18 @@ class StudyUtilitiesHubScreen extends ConsumerWidget {
                 ),
                 _UtilityDivider(color: dividerColor),
                 _UtilityTile(
+                  icon: Icons.folder_open_outlined,
+                  title: 'Tài liệu học tập',
+                  subtitle: 'Nhập và tìm tài liệu trên thiết bị',
+                  iconBg: softFill,
+                  iconColor: primary,
+                  titleColor: textPrimary,
+                  subtitleColor: secondaryText,
+                  chevronColor: hintText,
+                  onTap: () => context.push('/utilities/documents'),
+                ),
+                _UtilityDivider(color: dividerColor),
+                _UtilityTile(
                   icon: Icons.event_available_outlined,
                   title: 'Kế hoạch ôn thi',
                   subtitle: 'Chia chủ đề ôn tập theo ngày học',

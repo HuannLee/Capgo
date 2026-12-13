@@ -7,7 +7,7 @@ import '../../features/study/data/deadline_schema.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 16;
+  static const int _dbVersion = 18;
 
   Database? _database;
 
@@ -159,17 +159,7 @@ class AppDatabase {
 
     await _createFinanceTables(db);
 
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS documents_local (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        doc_type TEXT NOT NULL,
-        content_text TEXT,
-        ocr_latency_ms INTEGER,
-        updated_at TEXT NOT NULL
-      )
-    ''');
+    await _ensureDocuments(db);
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS game_scores_local (
@@ -218,15 +208,68 @@ class AppDatabase {
       await _upgradeMergedSchema(db);
       await ensureDeadlineSchema(db);
     }
-    if (oldVersion < 16) {
-      // Develop v13 and TV2-05 v13–v15 contain different tables.
+    if (oldVersion < 18) {
+      // Develop v16 lacks document metadata. TV2-06 v17 lacks self-study tables.
       await _addMissingColumns(db, 'courses_local', const [
         'grade_components TEXT',
       ]);
       await _createGpaTargets(db);
       await _createSelfStudyTables(db);
       await _createPracticeTables(db);
+      await _ensureDocuments(db);
     }
+  }
+
+  Future<void> _ensureDocuments(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS documents_local (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        doc_type TEXT NOT NULL,
+        content_text TEXT,
+        ocr_latency_ms INTEGER,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await _addMissingColumns(db, 'documents_local', const [
+      'file_url TEXT',
+      'resource_kind TEXT',
+      'course_id TEXT',
+      'course_name TEXT',
+      'folder_name TEXT',
+      'local_path TEXT',
+      'size_bytes INTEGER',
+      "access_level TEXT NOT NULL DEFAULT 'private'",
+      'is_saved INTEGER NOT NULL DEFAULT 0',
+      'current_page INTEGER',
+      'page_count INTEGER',
+      'read_at TEXT',
+      'bookmarks TEXT',
+      'annotations_json TEXT',
+      'body_json TEXT',
+      'published_access TEXT',
+      'pending INTEGER NOT NULL DEFAULT 0',
+      'remote_owner TEXT',
+    ]);
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS document_versions_local (
+        user_id TEXT NOT NULL, document_id TEXT NOT NULL,
+        version_number INTEGER NOT NULL, content_snapshot TEXT NOT NULL,
+        summary TEXT NOT NULL, created_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, document_id, version_number)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS document_revocations (
+        user_id TEXT NOT NULL, document_id TEXT NOT NULL, object_key TEXT,
+        PRIMARY KEY(user_id, document_id)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS documents_owner_updated '
+      'ON documents_local(user_id, updated_at DESC)',
+    );
   }
 
   Future<void> _createGpaTargets(Database db) => db.execute('''
@@ -887,6 +930,8 @@ class AppDatabase {
       'bill_splits_local',
       'debt_records_local',
       'documents_local',
+      'document_versions_local',
+      'document_revocations',
       'game_scores_local',
       'blocked_users_local',
       'saved_items_local',

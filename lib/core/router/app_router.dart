@@ -39,6 +39,7 @@ import '../../features/profile/presentation/screens/settings_preferences_screen.
 import '../../features/study/presentation/screens/semester_plan_screen.dart';
 import '../../features/study/presentation/screens/self_study_screen.dart';
 import '../../features/study/presentation/screens/semester_transcript_screen.dart';
+import '../../features/documents/library_screen.dart';
 import '../../features/study/presentation/screens/study_utilities_hub_screen.dart';
 import '../../features/testing_states/presentation/screens/testing_states_screen.dart';
 import '../widgets/capgo_shell.dart';
@@ -78,6 +79,10 @@ final GoRouter appRouter = GoRouter(
           path: '/utilities',
           builder: (_, _) => const StudyUtilitiesHubScreen(),
           routes: [
+            GoRoute(
+              path: 'documents',
+              builder: (_, _) => const LibraryScreen(),
+            ),
             GoRoute(
               path: 'self-study',
               builder: (_, _) =>
