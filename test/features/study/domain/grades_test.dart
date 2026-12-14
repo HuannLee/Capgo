@@ -14,6 +14,33 @@ CourseGrades grades({
 });
 
 void main() {
+  test('Ngưỡng quy đổi, điểm tự nhập và dự tính cuối kỳ', () {
+    const scale = GradeScale();
+    for (final (i, t) in scale.thresholds.indexed) {
+      expect(scale.convert(t).letter, GradeScale.letters[i]);
+      if (t > 0) {
+        expect(scale.convert(t - 1e-12).gpa, scale.points[i]);
+        expect(scale.convert(t - 0.001).gpa, scale.points[i + 1]);
+      }
+    }
+    expect(grades(exam: null).requiredFinal(8), 8);
+    expect(grades(exam: null).requiredFinal(3), 0);
+    expect(
+      () => grades(attendance: null).requiredFinal(8),
+      throwsFormatException,
+    );
+    expect(() => grades().requiredFinal(10), throwsFormatException);
+    final self = Course(
+      id: 'c',
+      name: 'IT',
+      code: 'C',
+      credits: 3,
+      grades: CourseGrades(grades().entries, included: false),
+    );
+    expect(courseGradeResult(self).letter, 'A');
+    expect(summarizeGrades([self]).credits, 0);
+    expect(summarizeGrades([self]).earnedCredits, 3);
+  });
   test('trọng số phải hợp lệ và cộng đúng 100%', () {
     expect(() => grades(attendanceWeight: 9.99), throwsFormatException);
     expect(() => grades(attendanceWeight: -1), throwsFormatException);
@@ -51,15 +78,11 @@ void main() {
     const saved = (score: 9.0, gpa: 4.0, letter: 'A');
     expect(courseGradeResult(course(null)), saved);
     expect(courseGradeResult(course(grades())), saved);
-    expect(courseGradeResult(course(grades(attendance: 10))), (
-      score: 10.0,
-      gpa: null,
-      letter: null,
-    ));
-    expect(courseGradeResult(course(grades(exam: null))).score, isNull);
+    expect(courseGradeResult(course(grades(attendance: 10))), saved);
+    expect(courseGradeResult(course(grades(exam: null))), saved);
   });
 
-  test('GPA hệ 4 theo tín chỉ, tín chỉ đạt chờ ngưỡng chính thức', () {
+  test('GPA hệ 4 theo tín chỉ, F vẫn tính GPA', () {
     const courses = [
       Course(id: 'a', name: 'A', code: 'A', credits: 3, gpa4: 4),
       Course(id: 'b', name: 'B', code: 'B', credits: 1, gpa4: 0),
@@ -67,9 +90,9 @@ void main() {
       Course(id: 'd', name: 'D', code: 'D', credits: 7),
     ];
     expect(summarizeGrades(courses), (
-      gpa: 3.0,
-      credits: 4,
-      earnedCredits: null,
+      gpa: 29.5 / 9,
+      credits: 9,
+      earnedCredits: 8,
     ));
     expect(summarizeGrades([courses.last]), (
       gpa: null,

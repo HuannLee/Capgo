@@ -1,7 +1,8 @@
+import '../widgets/academic_ui.dart';
+import 'grade_scale_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/constants/app_colors.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/sqlite_grade_store.dart';
@@ -41,6 +42,37 @@ class _CourseGradesScreenState extends ConsumerState<CourseGradesScreen> {
                 .toString(),
       ),
   };
+  late bool _included = widget.course.grades?.included ?? true;
+  String _goal = '';
+  CourseGrades? get _draft {
+    try {
+      return CourseGrades({
+        for (final c in GradeComponent.values)
+          c: (
+            score: _scores[c]!.text.trim().isEmpty
+                ? null
+                : (_parse(_scores[c]!.text) ?? double.nan),
+            weight: _parse(_weights[c]!.text) ?? double.nan,
+          ),
+      }, included: _included);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  String _forecast() {
+    final grades = _draft;
+    if (grades == null) return 'Kiểm tra điểm và trọng số.';
+    try {
+      final needed = grades.requiredFinal(_parse(_goal) ?? double.nan);
+      return needed == 0
+          ? 'Đã đạt mục tiêu theo trọng số.'
+          : 'Cuối kỳ cần ít nhất ${((needed * 100 - 1e-9).ceil() / 100).toStringAsFixed(2)}/10';
+    } on FormatException catch (e) {
+      return e.message;
+    }
+  }
+
   bool _saving = false;
   String? _error;
 
@@ -80,7 +112,7 @@ class _CourseGradesScreenState extends ConsumerState<CourseGradesScreen> {
             score: _parse(_scores[component]!.text),
             weight: _parse(_weights[component]!.text)!,
           ),
-      });
+      }, included: _included);
       await SqliteGradeStore(sl()).save(
         userId: widget.userId,
         semesterId: widget.semesterId,
@@ -99,66 +131,36 @@ class _CourseGradesScreenState extends ConsumerState<CourseGradesScreen> {
     }
   }
 
-  InputDecoration _fieldDecoration({
-    required String labelText,
-    required Color fillColor,
-    required Color borderColor,
-    required Color primary,
-    required Color secondaryText,
-  }) {
-    return InputDecoration(
-      labelText: labelText,
-      labelStyle: TextStyle(fontSize: 13, color: secondaryText),
-      filled: true,
-      fillColor: fillColor,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: borderColor),
+  bool forecast = false;
+  String? result;
+  late GradeScale scale = widget.course.scale;
+  Widget input(GradeComponent c, bool score) => Expanded(
+    child: TextFormField(
+      controller: score ? _scores[c] : _weights[c],
+      enabled: !_saving,
+      textAlign: TextAlign.center,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        isDense: true,
+        errorMaxLines: 4,
+        hintText: score ? '—' : '%',
+        contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: primary, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.danger),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.danger, width: 1.5),
-      ),
-    );
-  }
-
+      validator: (v) => _validate(v, score ? 10 : 100, optional: score),
+      onChanged: (_) => setState(() {
+        result = null;
+        _error = null;
+      }),
+    ),
+  );
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final successColor = isDark ? const Color(0xFFAEC493) : AppColors.success;
-    final dividerColor = textPrimary.withValues(alpha: 0.08);
-
     final userId = ref.watch(
       authControllerProvider.select((state) => state.user?.id),
     );
-    final grade = courseGradeResult(widget.course);
+    final self = scale.convert(_draft?.finalScore);
+    final recorded = hasRecordedGrade(widget.course);
+    final grade = recorded ? courseGradeResult(widget.course) : self;
     final letter = grade.letter;
     final totalWeight = _weights.values.fold<double?>(0, (total, controller) {
       final weight = _parse(controller.text);
@@ -168,370 +170,250 @@ class _CourseGradesScreenState extends ConsumerState<CourseGradesScreen> {
     });
     final isExactWeight =
         totalWeight != null && (totalWeight - 100).abs() < 0.01;
-
+    if (userId != widget.userId) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('Tài khoản đã thay đổi.')),
+      );
+    }
     return Scaffold(
-      backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          'Điểm thành phần',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: textPrimary,
-          ),
-        ),
-      ),
-      body: userId != widget.userId
-          ? Center(
-              child: Text(
-                'Tài khoản đã thay đổi.',
-                style: TextStyle(fontSize: 14, color: secondaryText),
-              ),
-            )
-          : SafeArea(
+      backgroundColor: context.page,
+      appBar: context.studyBar('Điểm môn học'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
               child: Form(
                 key: _form,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                  padding: const EdgeInsets.all(16),
                   children: [
-                    // Course & Saved Grade Summary Card
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: warmFill,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.course.name,
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: primary.withValues(
-                                alpha: isDark ? 0.2 : 0.14,
-                              ),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '${widget.course.code} · ${widget.course.credits} tín chỉ',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: primary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: surface,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: borderColor),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Điểm đã lưu',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: secondaryText,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  grade.score == null
-                                      ? 'Tổng kết: Chưa có điểm'
-                                      : 'Tổng kết: ${grade.score!.toStringAsFixed(2)}/10',
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: primary,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 14,
-                                  runSpacing: 4,
-                                  children: [
-                                    Text(
-                                      grade.gpa == null
-                                          ? 'Hệ 4: ${grade.score == null ? 'Chưa có điểm' : 'Chờ quy đổi'}'
-                                          : 'Hệ 4: ${grade.gpa!.toStringAsFixed(2)}/4',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: textPrimary,
-                                      ),
-                                    ),
-                                    Text(
-                                      letter == null || letter.isEmpty
-                                          ? 'Điểm chữ: ${grade.score == null ? 'Chưa có điểm' : 'Chờ quy đổi'}'
-                                          : 'Điểm chữ: $letter',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    // Section Header
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Sửa điểm và trọng số',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Để trống ô điểm nếu chưa có điểm.',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: secondaryText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    // Grade Components Card
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Column(
-                        children: [
-                          for (var i = 0;
-                              i < GradeComponent.values.length;
-                              i++) ...[
-                            if (i > 0)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                child: Divider(
-                                  height: 1,
-                                  thickness: 1,
-                                  color: dividerColor,
-                                ),
-                              ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  GradeComponent.values[i].label,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller:
-                                            _scores[GradeComponent.values[i]],
-                                        enabled: !_saving,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          color: textPrimary,
-                                        ),
-                                        decoration: _fieldDecoration(
-                                          labelText: 'Điểm (0–10)',
-                                          fillColor: softFill,
-                                          borderColor: borderColor,
-                                          primary: primary,
-                                          secondaryText: secondaryText,
-                                        ),
-                                        keyboardType: const TextInputType
-                                            .numberWithOptions(decimal: true),
-                                        validator: (value) => _validate(
-                                          value,
-                                          10,
-                                          optional: true,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: TextFormField(
-                                        controller:
-                                            _weights[GradeComponent.values[i]],
-                                        enabled: !_saving,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          color: textPrimary,
-                                        ),
-                                        decoration: _fieldDecoration(
-                                          labelText: 'Trọng số (%)',
-                                          fillColor: softFill,
-                                          borderColor: borderColor,
-                                          primary: primary,
-                                          secondaryText: secondaryText,
-                                        ),
-                                        keyboardType: const TextInputType
-                                            .numberWithOptions(decimal: true),
-                                        validator: (value) =>
-                                            _validate(value, 100),
-                                        onChanged: (_) =>
-                                            setState(() => _error = null),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // Total Weight Status Pill
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isExactWeight
-                            ? AppColors.success.withValues(
-                                alpha: isDark ? 0.2 : 0.12,
-                              )
-                            : softFill,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isExactWeight
-                              ? AppColors.success.withValues(alpha: 0.45)
-                              : borderColor,
+                    AcademicPanel(
+                      children: [
+                        Text(
+                          widget.course.name,
+                          style: heading.copyWith(fontSize: 19),
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            isExactWeight
-                                ? Icons.check_circle_outline_rounded
-                                : Icons.info_outline_rounded,
-                            size: 18,
-                            color: isExactWeight ? successColor : primary,
+                        Text(
+                          '${widget.course.code} · ${widget.course.credits} tín chỉ',
+                        ),
+                        if (!forecast)
+                          Wrap(
+                            spacing: 10,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                grade.score == null
+                                    ? 'Chưa có điểm'
+                                    : '${grade.score!.toStringAsFixed(2)}/10',
+                                style: heading.copyWith(fontSize: 24),
+                              ),
+                              if (letter != null) Text('Điểm chữ: $letter'),
+                              if (grade.gpa != null)
+                                Text(
+                                  'Hệ 4: ${grade.gpa!.toStringAsFixed(2)}/4',
+                                ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
+                        if (recorded)
+                          const Text('Điểm đã ghi nhận được ưu tiên tính GPA.'),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    AcademicTabs(
+                      const ['Điểm thực tế', 'Dự tính cuối kỳ'],
+                      forecast ? 1 : 0,
+                      (i) => setState(() {
+                        forecast = i == 1;
+                        _error = null;
+                      }),
+                    ),
+                    if (!forecast) ...[
+                      sectionTitle('Điểm thành phần'),
+                      PaperCard(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          spacing: 8,
+                          children: [
+                            const Row(
+                              spacing: 6,
+                              children: [
+                                Expanded(flex: 3, child: Text('Thành phần')),
+                                Expanded(
+                                  flex: 2,
+                                  child: Text(
+                                    'Điểm / 10',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: Text(
+                                    'Trọng số (%)',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            for (final c in GradeComponent.values)
+                              Row(
+                                spacing: 6,
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: Text(c.label, style: strong),
+                                  ),
+                                  Expanded(
+                                    flex: 4,
+                                    child: Row(
+                                      spacing: 6,
+                                      children: [
+                                        input(c, true),
+                                        input(c, false),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            Text(
                               totalWeight == null
                                   ? 'Nhập trọng số từ 0 đến 100% cho mỗi thành phần.'
                                   : 'Tổng trọng số: ${totalWeight.toStringAsFixed(2)}% / 100%',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color:
-                                    isExactWeight ? successColor : textPrimary,
+                              style: strong.copyWith(
+                                color: isExactWeight
+                                    ? context.sage
+                                    : context.urgent,
                               ),
                             ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text('Để trống ô điểm nếu chưa có điểm.'),
+                      if (recorded)
+                        Text(
+                          self.score == null
+                              ? 'Tự nhập chưa đủ điểm'
+                              : 'Tự nhập · ${self.score!.toStringAsFixed(2)}/10 · ${self.letter} · ${self.gpa}/4',
+                        ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Tính môn này vào GPA'),
+                        value: _included,
+                        onChanged: _saving
+                            ? null
+                            : (v) => setState(() => _included = v),
+                      ),
+                      PaperCard(
+                        onTap: () async {
+                          final updated = await Navigator.of(context)
+                              .push<GradeScale>(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      GradeScaleScreen(widget.userId),
+                                ),
+                              );
+                          if (mounted && updated != null) {
+                            setState(() => scale = updated);
+                          }
+                        },
+                        child: const Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Thang điểm cá nhân', style: strong),
+                                  Text('Xem hoặc điều chỉnh quy đổi'),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.chevron_right),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      sectionTitle('Điểm đã có'),
+                      PaperCard(
+                        child: Column(
+                          spacing: 12,
+                          children: [
+                            for (final c in GradeComponent.values.where(
+                              (c) => c != GradeComponent.finalExam,
+                            ))
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    '${c.label} · ${_weights[c]!.text}%    ',
+                                  ),
+                                  Text(
+                                    _scores[c]!.text.isEmpty
+                                        ? '—'
+                                        : _scores[c]!.text,
+                                    style: strong,
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      TextFormField(
+                        key: const ValueKey('final-target'),
+                        initialValue: _goal,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: academicField(
+                          context,
+                          'Tổng kết mong muốn (0–10)',
+                        ),
+                        onChanged: (v) => setState(() {
+                          _goal = v;
+                          result = null;
+                        }),
+                      ),
+                      const SizedBox(height: 16),
+                      AcademicPanel(
+                        sage: true,
+                        children: [
+                          const Text('Điểm cuối kỳ cần đạt', style: strong),
+                          if (result != null) Text(result!, style: heading),
+                          Text(
+                            'Trọng số ${_weights[GradeComponent.finalExam]!.text}%',
                           ),
                         ],
                       ),
-                    ),
-
-                    if (_error != null) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.danger.withValues(
-                            alpha: isDark ? 0.2 : 0.1,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppColors.danger.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.danger,
-                          ),
-                        ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Dự tính theo trọng số, không áp dụng điểm liệt và không lưu vào điểm thật.',
                       ),
                     ],
-
-                    const SizedBox(height: 18),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _saving ? null : _save,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: primary,
-                          foregroundColor: primaryOnFill,
-                          minimumSize: const Size(double.infinity, 48),
-                          shape: const StadiumBorder(),
-                        ),
-                        child: Text(
-                          _saving ? 'Đang lưu…' : 'Lưu điểm',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
             ),
+            if (_error != null)
+              Text(_error!, style: TextStyle(color: context.urgent)),
+            StudyAction(
+              forecast
+                  ? 'Tính điểm cần đạt'
+                  : _saving
+                  ? 'Đang lưu…'
+                  : 'Lưu điểm',
+              _saving
+                  ? null
+                  : forecast
+                  ? () {
+                      FocusScope.of(context).unfocus();
+                      setState(() => result = _forecast());
+                    }
+                  : _save,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

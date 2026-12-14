@@ -7,7 +7,7 @@ import '../../features/study/data/deadline_schema.dart';
 /// Bao gồm bảng `local_sync_queue` (tuân thủ LWW) và các bảng cache cục bộ.
 class AppDatabase {
   static const String _dbName = 'capgo_offline.db';
-  static const int _dbVersion = 18;
+  static const int _dbVersion = 21;
 
   Database? _database;
 
@@ -176,6 +176,7 @@ class AppDatabase {
       )
     ''');
     await ensureDeadlineSchema(db);
+    await _studyTools(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -217,6 +218,41 @@ class AppDatabase {
       await _createSelfStudyTables(db);
       await _createPracticeTables(db);
       await _ensureDocuments(db);
+    }
+    if (oldVersion < 19) await ensureDeadlineSchema(db);
+    if (oldVersion < 20) {
+      await _addMissingColumns(db, 'gpa_targets_local', const [
+        'grade_scale TEXT',
+      ]);
+    }
+    if (oldVersion < 21) await _studyTools(db);
+  }
+
+  Future<void> _studyTools(Database db) async {
+    await _addMissingColumns(db, 'study_sessions_local', const [
+      'course_id TEXT',
+      'course_name TEXT',
+      'task_id TEXT',
+      'task_title TEXT',
+      'completed INTEGER',
+    ]);
+    await _addMissingColumns(db, 'study_goals_local', const [
+      'due_at TEXT',
+      'completed INTEGER NOT NULL DEFAULT 0',
+    ]);
+    await _addMissingColumns(db, 'flashcard_decks_local', const [
+      'course_id TEXT',
+    ]);
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS focus_targets_local(user_id TEXT PRIMARY KEY,minutes INTEGER NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS study_pins_local(user_id TEXT NOT NULL,task_id TEXT NOT NULL,PRIMARY KEY(user_id,task_id))',
+    );
+    for (final table in ['quiz_sets_local', 'quiz_results_local']) {
+      await db.execute(
+        'CREATE TABLE IF NOT EXISTS $table(user_id TEXT NOT NULL,id TEXT NOT NULL,updated_at INTEGER NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(user_id,id))',
+      );
     }
   }
 
@@ -275,7 +311,7 @@ class AppDatabase {
   Future<void> _createGpaTargets(Database db) => db.execute('''
     CREATE TABLE IF NOT EXISTS gpa_targets_local (
       user_id TEXT PRIMARY KEY,
-      target REAL NOT NULL
+      target REAL NOT NULL, grade_scale TEXT
     )
   ''');
 
@@ -910,6 +946,10 @@ class AppDatabase {
       'room_bookings_local',
       'lost_found_items_local',
       'schedule_events_local',
+      'quiz_sets_local',
+      'quiz_results_local',
+      'focus_targets_local',
+      'study_pins_local',
       'study_sessions_local',
       'exam_review_plans_local',
       'study_goals_local',

@@ -1,4 +1,8 @@
+import '../widgets/study_ui.dart';
+import 'self_study_screen.dart';
 import 'dart:async';
+import 'package:uuid/uuid.dart';
+import 'quiz_editor.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,11 +11,15 @@ import '../../../../core/constants/app_colors.dart';
 import '../../domain/quiz.dart';
 import '../providers/practice_providers.dart';
 
-Color _progressColor(bool isDark) =>
-    isDark ? AppColors.sage : AppColors.success;
-
 class QuizScreen extends ConsumerStatefulWidget {
-  const QuizScreen({super.key, this.clock});
+  const QuizScreen({
+    super.key,
+    this.clock,
+    this.userId,
+    this.fromOverview = false,
+  });
+  final String? userId;
+  final bool fromOverview;
   final DateTime Function()? clock;
 
   @override
@@ -32,29 +40,124 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     _lifecycle = AppLifecycleListener(onResume: _tick);
   }
 
-  void _start(List<QuizQuestion> questions) {
+  QuizSet? _set;
+  QuizRecord? _record;
+  DateTime? _started;
+  bool _failed = false, _confirming = false;
+  BuildContext? _dialog;
+  Future<void> _configure(QuizSet set) async {
+    final config = await configureQuiz(context, set);
+    if (config == null || !mounted) return;
+    _start(config.$1, config.$2);
+  }
+
+  void _start(QuizSet set, Duration duration) {
+    _ticker?.cancel();
     setState(() {
       _index = 0;
+      _set = set;
+      _started = _clock();
+      _failed = false;
+      _record = null;
       _attempt = QuizAttempt(
-        questions,
-        startedAt: _clock(),
-        duration: Duration(seconds: questions.length * _secondsPerQuestion),
+        set.questions,
+        startedAt: _started!,
+        duration: duration,
       );
     });
-    _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
+  }
+
+  Future<void> _saveResult(QuizRecord r) async {
+    final user = widget.userId;
+    if (user == null) return;
+    try {
+      await ref.read(practiceStoreProvider).record(user, r);
+      if (mounted) {
+        ref.invalidate(quizRecordsProvider(user));
+        if (_record == r) setState(() => _failed = false);
+      }
+    } catch (_) {
+      if (mounted && _record == r) setState(() => _failed = true);
+    }
+  }
+
+  void _finish(QuizAttempt attempt) {
+    if (_record != null || _attempt != attempt) return;
+    _ticker?.cancel();
+    final now = _clock();
+    final end = now.isAfter(attempt.deadline) ? attempt.deadline : now;
+    final record = QuizRecord(
+      const Uuid().v4(),
+      _set!,
+      attempt.submit(),
+      end,
+      end.difference(_started!),
+    );
+    setState(() => _record = record);
+    final dialog = _dialog;
+    if (dialog != null &&
+        dialog.mounted &&
+        ModalRoute.of(dialog)?.isCurrent == true) {
+      Navigator.pop(dialog, false);
+    }
+    unawaited(_saveResult(record));
   }
 
   void _tick() {
     final attempt = _attempt;
-    if (attempt == null || attempt.result != null) return;
-    setState(() => attempt.expire(_clock()));
-    if (attempt.result != null) _ticker?.cancel();
+    if (attempt == null || _record != null) return;
+    if (attempt.expire(_clock()) != null) {
+      _finish(attempt);
+    } else {
+      setState(() {});
+    }
   }
 
-  void _submit(QuizAttempt attempt) {
-    setState(attempt.submit);
-    _ticker?.cancel();
+  Future<void> _submit(QuizAttempt attempt) async {
+    if (_confirming || _record != null) return;
+    _confirming = true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) {
+        _dialog = c;
+        return AlertDialog(
+          title: const Text('Nộp bài trước khi hết giờ?'),
+          content: const Text('Câu bỏ trống không được tính điểm.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Tiếp tục'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Xác nhận nộp'),
+            ),
+          ],
+        );
+      },
+    );
+    _dialog = null;
+    _confirming = false;
+    if (mounted && ok == true) _finish(attempt);
+  }
+
+  void _history(QuizRecord r) {
+    final attempt = QuizAttempt(
+      r.set.questions,
+      startedAt: r.date,
+      duration: const Duration(seconds: 1),
+    );
+    for (final (i, a) in r.result.answers.indexed) {
+      if (a != null) attempt.choose(i, a, r.date);
+    }
+    attempt.submit();
+    setState(() {
+      _set = r.set;
+      _record = r;
+      _attempt = attempt;
+      _failed = false;
+    });
   }
 
   @override
@@ -66,64 +169,103 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-
     final attempt = _attempt;
-
+    final result = attempt?.result;
+    final last = attempt != null && _index == attempt.questions.length - 1;
     return Scaffold(
-      backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          'Quiz trắc nghiệm',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: textPrimary,
-          ),
-        ),
+      backgroundColor: context.page,
+      appBar: context.studyBar(
+        attempt == null
+            ? 'Quiz trắc nghiệm'
+            : result == null
+            ? 'Kiểm tra nhanh'
+            : 'Kết quả Quiz',
+        actions: attempt == null
+            ? null
+            : [
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: (v) {
+                    switch (v) {
+                      case 'previous':
+                        setState(() => _index--);
+                      case 'skip':
+                        setState(() => _index++);
+                      case 'submit':
+                        _submit(attempt);
+                      case 'list':
+                        setState(() => _attempt = null);
+                      case 'wrong':
+                        _configure(_set!.mistakes(result!));
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (result == null && _index > 0)
+                      const PopupMenuItem(
+                        value: 'previous',
+                        child: Text('Câu trước'),
+                      ),
+                    if (result == null && !last)
+                      const PopupMenuItem(value: 'skip', child: Text('Bỏ qua')),
+                    if (result == null)
+                      const PopupMenuItem(
+                        value: 'submit',
+                        child: Text('Nộp bài'),
+                      )
+                    else ...[
+                      const PopupMenuItem(
+                        value: 'list',
+                        child: Text('Danh sách Quiz'),
+                      ),
+                      if (_record!.wrong + _record!.blank > 0)
+                        const PopupMenuItem(
+                          value: 'wrong',
+                          child: Text('Ôn câu sai và bỏ trống'),
+                        ),
+                    ],
+                  ],
+                ),
+              ],
       ),
-      bottomNavigationBar: attempt != null && attempt.result == null
-          ? Container(
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(
-                  top: BorderSide(color: borderColor, width: 0.8),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                minimum: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: primary,
-                    foregroundColor: primaryOnFill,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: const StadiumBorder(),
-                  ),
-                  onPressed: () => _submit(attempt),
-                  child: const Text(
-                    'Nộp bài',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
+      bottomNavigationBar: attempt == null
+          ? null
+          : result != null
+          ? studyFooter(
+              context,
+              widget.userId == null ? 'Danh sách Quiz' : 'Về tổng quan tự học',
+              () {
+                if (widget.fromOverview && Navigator.canPop(context)) {
+                  Navigator.pop(context);
+                } else if (widget.userId != null) {
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SelfStudyAccountScope(
+                        builder: SelfStudyScreen.new,
+                      ),
+                    ),
+                  );
+                } else {
+                  setState(() => _attempt = null);
+                }
+              },
             )
-          : null,
+          : studyFooter(
+              context,
+              last ? 'Nộp bài' : 'Xác nhận đáp án',
+              last ? () => _submit(attempt) : () => setState(() => _index++),
+            ),
       body: switch ((attempt, attempt?.result)) {
         (final attempt?, final result?) => _buildResult(attempt, result),
         (final attempt?, null) => _buildQuestion(attempt),
-        _ => _buildCatalog(),
+        _ => ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            if (widget.userId case final user?)
+              QuizShelf(user, _configure, _history),
+            _buildCatalog(),
+          ],
+        ),
       },
     );
   }
@@ -131,22 +273,22 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   Widget _buildCatalog() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
+    final warmFill = isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
     final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
     final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return ref
         .watch(quizQuestionsProvider)
         .when(
-          loading: () => Center(
-            child: CircularProgressIndicator(color: primary),
-          ),
+          loading: () =>
+              Center(child: CircularProgressIndicator(color: primary)),
           error: (_, _) => Center(
             child: TextButton(
               onPressed: () => ref.invalidate(quizQuestionsProvider),
@@ -158,6 +300,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             ),
           ),
           data: (questions) => ListView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             children: [
               Container(
@@ -222,7 +366,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                       ),
                       const SizedBox(height: 16),
                       FilledButton.icon(
-                        onPressed: () => _start(questions),
+                        onPressed: () => _configure(
+                          QuizSet('sample', 'Quiz mẫu', questions),
+                        ),
                         style: FilledButton.styleFrom(
                           backgroundColor: primary,
                           foregroundColor: primaryOnFill,
@@ -248,679 +394,386 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   }
 
   Widget _buildQuestion(QuizAttempt attempt) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final progressColor = _progressColor(isDark);
-
     final question = attempt.questions[_index];
     final seconds = (attempt.remaining(_clock()).inMilliseconds / 1000).ceil();
     final time =
         '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
     final answer = attempt.answerAt(_index);
-
-    return ListView(
-      key: ValueKey(_index),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-      children: [
-        // Progress & Timer Card
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Câu ${_index + 1}/${attempt.questions.length}',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: textPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: softFill,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.timer_outlined, size: 15, color: primary),
-                        const SizedBox(width: 5),
-                        Text(
-                          time,
-                          semanticsLabel: 'Thời gian còn lại: $time',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  value: (_index + 1) / attempt.questions.length,
-                  minHeight: 7,
-                  backgroundColor: softFill,
-                  color: progressColor,
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Question Prompt Card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: warmFill,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: borderColor),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: primary.withValues(alpha: isDark ? 0.2 : 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  question.course,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: primary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                question.prompt,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  height: 1.4,
-                  color: textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Options List
-        RadioGroup<int>(
-          groupValue: answer,
-          onChanged: (answer) {
-            if (answer == null) return;
-            setState(() => attempt.choose(_index, answer, _clock()));
-            if (attempt.result != null) _ticker?.cancel();
-          },
-          child: Column(
-            children: [
-              for (var i = 0; i < question.options.length; i++) ...[
-                Material(
-                  color: answer == i ? warmFill : surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: answer == i ? primary : borderColor,
-                      width: answer == i ? 1.5 : 1,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: RadioListTile<int>(
-                    value: i,
-                    activeColor: primary,
-                    title: Text(
-                      question.options[i],
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight:
-                            answer == i ? FontWeight.w700 : FontWeight.w500,
-                        color: textPrimary,
-                      ),
-                    ),
-                    selected: answer == i,
-                    subtitle: answer == i
-                        ? Text(
-                            'Đã chọn',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: primary,
-                            ),
-                          )
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 10),
-
-        // Prev / Next Controls
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _index == 0 ? null : () => setState(() => _index--),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: textPrimary,
-                  disabledForegroundColor:
-                      secondaryText.withValues(alpha: 0.45),
-                  side: BorderSide(color: borderColor),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(0, 44),
-                  shape: const StadiumBorder(),
-                ),
-                icon: const Icon(Icons.chevron_left_rounded, size: 19),
-                label: const Text(
-                  'Câu trước',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _index == attempt.questions.length - 1
-                    ? null
-                    : () => setState(() => _index++),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: primary,
-                  disabledForegroundColor:
-                      secondaryText.withValues(alpha: 0.45),
-                  side: BorderSide(
-                    color: _index == attempt.questions.length - 1
-                        ? borderColor
-                        : primary.withValues(alpha: 0.5),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(0, 44),
-                  shape: const StadiumBorder(),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Câu sau',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 4),
-                    Icon(Icons.chevron_right_rounded, size: 19),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
+    return _QuestionPage(
+      index: _index,
+      count: attempt.questions.length,
+      question: question,
+      answer: answer,
+      time: time,
+      onPick: (i) {
+        setState(() => attempt.choose(_index, i, _clock()));
+        if (attempt.result != null) _finish(attempt);
+      },
+      move: (i) => setState(() => _index = i),
     );
   }
 
   Widget _buildResult(QuizAttempt attempt, QuizResult result) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          decoration: BoxDecoration(
-            color: warmFill,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: borderColor),
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: borderColor),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.emoji_events_rounded,
-                  size: 28,
-                  color: primary,
-                ),
+    final r = _record!;
+    final questions = attempt.questions;
+    bool correct(int i) => result.answers[i] == questions[i].correctIndex;
+    final missed = List.generate(
+      questions.length,
+      (i) => i,
+    ).where((i) => !correct(i));
+    void review(int i) => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _QuizReviewScreen(questions, result, i),
+      ),
+    );
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            StudyBox(
+              Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  Text(
+                    (r.set.course ??
+                            (questions.map((q) => q.course).toSet().length == 1
+                                ? questions.first.course
+                                : r.set.title))
+                        .toUpperCase(),
+                    textAlign: TextAlign.center,
+                    style: strong.copyWith(color: context.coffee, fontSize: 12),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${result.correct} / ${questions.length}',
+                      style: heading.copyWith(fontSize: 60),
+                    ),
+                  ),
+                  const Text('câu trả lời đúng', style: heading),
+                  Text(
+                    '${r.score.toStringAsFixed(2)}/10 · ${(r.score * 10).toStringAsFixed(1)}% chính xác',
+                    style: TextStyle(color: context.muted, fontSize: 12),
+                  ),
+                  Text(
+                    'Thời gian làm bài · ${r.elapsed.inMinutes} phút ${r.elapsed.inSeconds % 60} giây',
+                    style: TextStyle(color: context.muted, fontSize: 13),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
-              Text(
-                'Điểm ${result.correct}/${attempt.questions.length}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                  color: textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => _QuizReviewScreen(
-                questions: attempt.questions,
-                result: result,
-              ),
+              height: 282,
+              fill: context.sand,
             ),
-          ),
-          style: FilledButton.styleFrom(
-            backgroundColor: primary,
-            foregroundColor: primaryOnFill,
-            minimumSize: const Size(double.infinity, 48),
-            shape: const StadiumBorder(),
-          ),
-          icon: const Icon(Icons.fact_check_outlined, size: 19),
-          label: const Text(
-            'Xem lại đáp án',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-          ),
+            if (_failed)
+              TextButton(
+                onPressed: () => _saveResult(r),
+                child: const Text('Lưu thất bại. Thử lại'),
+              ),
+            sectionTitle('Xem lại từng câu'),
+            LayoutBuilder(
+              builder: (ctx, c) {
+                final columns =
+                    (c.maxWidth / MediaQuery.textScalerOf(ctx).scale(64))
+                        .floor()
+                        .clamp(1, 5);
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (int i = 0; i < questions.length; i++)
+                      SizedBox(
+                        width: (c.maxWidth - 10 * (columns - 1)) / columns,
+                        child: Semantics(
+                          label: correct(i)
+                              ? 'Đúng'
+                              : result.answers[i] == null
+                              ? 'Bỏ trống'
+                              : 'Sai',
+                          child: StudyBox(
+                            Center(
+                              child: Text(
+                                '${i + 1}',
+                                style: heading.copyWith(
+                                  color: correct(i)
+                                      ? context.olive
+                                      : context.coffee,
+                                ),
+                              ),
+                            ),
+                            padding: 6,
+                            height: 55,
+                            fill: correct(i) ? context.leaf : context.sand,
+                            onTap: () => review(i),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 22),
+            for (final i in missed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: StudyBox(
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Câu ${i + 1} · ${result.answers[i] == null ? "Bỏ trống" : "Sai"}',
+                              style: strong,
+                            ),
+                            Text(
+                              questions[i].prompt,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        'Giải thích ›',
+                        style: strong.copyWith(
+                          color: context.coffee,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  onTap: () => review(i),
+                  height: 74,
+                ),
+              ),
+            const SizedBox(height: 24),
+            TextButton(
+              onPressed: () => _configure(r.set),
+              child: const Text('Làm lại bài'),
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
-        OutlinedButton(
-          onPressed: () => setState(() => _attempt = null),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: textPrimary,
-            backgroundColor: surface,
-            side: BorderSide(color: borderColor),
-            minimumSize: const Size(double.infinity, 46),
-            shape: const StadiumBorder(),
-          ),
-          child: const Text(
-            'Về Quiz',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class _QuizReviewScreen extends StatefulWidget {
-  const _QuizReviewScreen({required this.questions, required this.result});
-  final List<QuizQuestion> questions;
-  final QuizResult result;
-
-  @override
-  State<_QuizReviewScreen> createState() => _QuizReviewScreenState();
-}
-
-class _QuizReviewScreenState extends State<_QuizReviewScreen> {
-  int _index = 0;
-
+class _QuestionPage extends StatelessWidget {
+  const _QuestionPage({
+    required this.index,
+    required this.count,
+    required this.question,
+    required this.answer,
+    required this.move,
+    this.onPick,
+    this.time,
+  });
+  final int index, count;
+  final int? answer;
+  final QuizQuestion question;
+  final String? time;
+  final ValueChanged<int> move;
+  final ValueChanged<int>? onPick;
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final correctColor = _progressColor(isDark);
-    final correctBg = isDark
-        ? AppColors.success.withValues(alpha: 0.2)
-        : AppColors.successSurface;
-
-    final question = widget.questions[_index];
-    final answer = widget.result.answers[_index];
-    final count = widget.questions.length;
-
-    return Scaffold(
-      backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          'Giải thích đáp án',
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: textPrimary,
-          ),
-        ),
-      ),
-      body: ListView(
-        key: ValueKey(_index),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        children: [
-          // Progress Header Card
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final review = onPick == null;
+    final right = answer == question.correctIndex;
+    String letter(int i) => String.fromCharCode(65 + i);
+    Widget option(int i) {
+      final correct = review && i == question.correctIndex;
+      final chosen = answer == i;
+      final color = correct ? context.olive : context.coffee;
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Semantics(
+          selected: chosen,
+          child: StudyBox(
+            Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: primary.withValues(alpha: isDark ? 0.18 : 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        question.course,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: primary,
-                        ),
+                CircleAvatar(
+                  radius: 15,
+                  backgroundColor: chosen || correct ? color : context.line,
+                  child: FittedBox(
+                    child: Text(
+                      letter(i),
+                      style: strong.copyWith(
+                        fontSize: 13,
+                        color: chosen || correct
+                            ? context.night
+                                  ? context.scheme.surface
+                                  : Colors.white
+                            : context.scheme.onSurface,
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      'Câu ${_index + 1}/$count',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: (_index + 1) / count,
-                    minHeight: 7,
-                    backgroundColor: softFill,
-                    color: correctColor,
                   ),
                 ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          // Question & Explanation Card
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: warmFill,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  question.prompt,
-                  style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                    height: 1.4,
-                    color: textPrimary,
-                  ),
-                ),
-                if (answer == null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.danger.withValues(
-                        alpha: isDark ? 0.2 : 0.12,
-                      ),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      'Bạn chưa chọn đáp án',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.danger,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor),
-                  ),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Giải thích',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: primary,
+                      Text(question.options[i], style: strong),
+                      if (review && (correct || chosen))
+                        Text(
+                          correct && chosen
+                              ? 'Đáp án đúng · Bạn đã chọn'
+                              : correct
+                              ? 'Đáp án đúng'
+                              : 'Bạn đã chọn',
+                          style: TextStyle(fontSize: 12, color: color),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        question.explanation ??
-                            'Câu hỏi này chưa có lời giải thích.',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          height: 1.45,
-                          color: textPrimary,
-                        ),
-                      ),
                     ],
                   ),
                 ),
               ],
             ),
+            height: 58,
+            padding: 13,
+            border: correct || chosen ? color : null,
+            fill: correct
+                ? context.leaf
+                : chosen
+                ? context.sand
+                : null,
+            onTap: review ? null : () => onPick!(i),
           ),
+        ),
+      );
+    }
 
-          const SizedBox(height: 14),
-
-          // Reviewed Options
-          for (var i = 0; i < question.options.length; i++) ...[
-            Material(
-              color: i == question.correctIndex
-                  ? correctBg
-                  : (i == answer ? warmFill : surface),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: i == question.correctIndex
-                      ? AppColors.success
-                      : (i == answer ? primary : borderColor),
-                  width: (i == question.correctIndex || i == answer) ? 1.4 : 1,
-                ),
+    return SafeArea(
+      child: SingleChildScrollView(
+        key: ValueKey(index),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            spreadStudy(
+              Text(
+                'Câu ${index + 1} / $count',
+                style: heading.copyWith(fontSize: 16),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                leading: Icon(
-                  i == question.correctIndex
-                      ? Icons.check_circle_rounded
-                      : i == answer
-                      ? Icons.cancel_outlined
-                      : Icons.radio_button_unchecked,
-                  color: i == question.correctIndex
-                      ? correctColor
-                      : i == answer
-                      ? primary
-                      : secondaryText,
+              Text(
+                review
+                    ? right
+                          ? 'Trả lời đúng'
+                          : answer == null
+                          ? 'Bỏ trống'
+                          : 'Trả lời sai'
+                    : 'Còn $time',
+                style: strong.copyWith(
+                  fontSize: 13,
+                  color: review && right ? context.olive : context.coffee,
                 ),
-                title: Text(
-                  question.options[i],
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: (i == question.correctIndex || i == answer)
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                    color: textPrimary,
-                  ),
-                ),
-                subtitle: switch ((i == question.correctIndex, i == answer)) {
-                  (true, true) => Text(
-                    'Đáp án đúng · Bạn đã chọn',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: correctColor,
-                    ),
-                  ),
-                  (true, false) => Text(
-                    'Đáp án đúng',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: correctColor,
-                    ),
-                  ),
-                  (false, true) => Text(
-                    'Bạn đã chọn',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: primary,
-                    ),
-                  ),
-                  _ => null,
-                },
               ),
             ),
+            const SizedBox(height: 14),
+            studyLine(context, (index + 1) / count, coffee: true),
+            const SizedBox(height: 24),
+            StudyBox(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 14,
+                children: [
+                  Text(
+                    question.course.toUpperCase(),
+                    style: strong.copyWith(fontSize: 12, color: context.coffee),
+                  ),
+                  Text(
+                    question.prompt,
+                    style: heading.copyWith(fontSize: 19, height: 1.45),
+                  ),
+                ],
+              ),
+              height: 131,
+              fill: context.sand,
+            ),
             const SizedBox(height: 8),
+            for (int i = 0; i < question.options.length; i++) option(i),
+            SizedBox(height: review ? 18 : 44),
+            if (review)
+              StudyBox(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    Text(
+                      'Đáp án đúng là ${letter(question.correctIndex)}',
+                      style: strong.copyWith(color: context.olive),
+                    ),
+                    Text(
+                      question.explanation ??
+                          'Chưa có giải thích cho câu hỏi này.',
+                    ),
+                  ],
+                ),
+                fill: context.leaf,
+                height: 116,
+              )
+            else
+              Text(
+                'Bạn có thể đổi lựa chọn trước khi xác nhận.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: context.muted, fontSize: 13),
+              ),
+            if (review) const SizedBox(height: 16),
+            if (review)
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  if (index > 0)
+                    TextButton(
+                      onPressed: () => move(index - 1),
+                      child: const Text('Câu trước'),
+                    ),
+                  if (index + 1 < count)
+                    TextButton(
+                      onPressed: () => move(index + 1),
+                      child: Text(review ? 'Câu sau' : 'Bỏ qua'),
+                    ),
+                ],
+              ),
           ],
-
-          const SizedBox(height: 10),
-
-          // Navigation Buttons
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed:
-                      _index == 0 ? null : () => setState(() => _index--),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: textPrimary,
-                    disabledForegroundColor:
-                        secondaryText.withValues(alpha: 0.45),
-                    side: BorderSide(color: borderColor),
-                    minimumSize: const Size(0, 46),
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: const Icon(Icons.chevron_left_rounded, size: 19),
-                  label: const Text(
-                    'Câu trước',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _index + 1 == count
-                      ? () => Navigator.of(context).pop()
-                      : () => setState(() => _index++),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: primary,
-                    foregroundColor: primaryOnFill,
-                    minimumSize: const Size(0, 46),
-                    shape: const StadiumBorder(),
-                  ),
-                  child: Text(
-                    _index + 1 == count ? 'Về kết quả' : 'Câu sau',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
+}
+
+class _QuizReviewScreen extends StatefulWidget {
+  const _QuizReviewScreen(this.questions, this.result, this.initial);
+  final List<QuizQuestion> questions;
+  final QuizResult result;
+  final int initial;
+  @override
+  State<_QuizReviewScreen> createState() => _QuizReviewScreenState();
+}
+
+class _QuizReviewScreenState extends State<_QuizReviewScreen> {
+  late int index = widget.initial;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.page,
+    appBar: context.studyBar('Xem lại đáp án'),
+    bottomNavigationBar: studyFooter(
+      context,
+      'Về kết quả',
+      () => Navigator.pop(context),
+    ),
+    body: _QuestionPage(
+      index: index,
+      count: widget.questions.length,
+      question: widget.questions[index],
+      answer: widget.result.answers[index],
+      move: (v) => setState(() => index = v),
+    ),
+  );
 }

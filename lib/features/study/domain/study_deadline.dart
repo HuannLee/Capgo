@@ -24,6 +24,9 @@ class StudyDeadline {
     required this.courseName,
     required this.dueAt,
     required this.status,
+    this.personal = false,
+    this.confirmed = false,
+    this.completedAt,
     this.courseId,
     this.description,
     this.instructorFileUrl,
@@ -38,6 +41,11 @@ class StudyDeadline {
   final String courseName;
   final DateTime dueAt;
   final DeadlineStatus status;
+  final bool personal, confirmed;
+  final DateTime? completedAt;
+  bool get lateCompletion =>
+      status == DeadlineStatus.submitted &&
+      (completedAt?.isAfter(dueAt) ?? false);
   final String? courseId;
   final String? description;
   final String? instructorFileUrl;
@@ -79,18 +87,33 @@ List<StudyDeadline> filterDeadlines(
   Iterable<StudyDeadline> deadlines, {
   required DateTime now,
   DeadlineWeek? week,
+  String? courseId,
   String query = '',
   DeadlineStatus? status,
 }) {
   final search = query.trim().toLowerCase();
   return deadlines.where((deadline) {
     return (week == null || week.contains(deadline.dueAt)) &&
-        deadline.title.toLowerCase().contains(search) &&
+        (courseId == null || deadline.courseId == courseId) &&
+        (deadline.title.toLowerCase().contains(search) ||
+            deadline.courseName.toLowerCase().contains(search)) &&
         (status == null || deadline.statusAt(now) == status);
   }).toList()..sort((a, b) => a.dueAt.compareTo(b.dueAt));
 }
 
+enum PersonalAction { start, complete, reopen, delete }
+
 abstract interface class DeadlineRepository {
+  Future<String> savePersonal(
+    String user, {
+    String? id,
+    required String title,
+    required String courseId,
+    required String description,
+    required DateTime due,
+    SubmissionFile? attachment,
+  });
+  Future<void> changePersonal(String user, String id, PersonalAction action);
   Future<Either<Failure, List<StudyDeadline>>> list(String userId);
   Future<Either<Failure, StudyDeadline>> find(String userId, String deadlineId);
   Future<Either<Failure, Unit>> submit(

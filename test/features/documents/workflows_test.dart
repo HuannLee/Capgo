@@ -22,6 +22,12 @@ Future<Database> fresh({int? version}) async {
     final old = await databaseFactory.openDatabase(file);
     if (backup == null) {
       await old.execute(
+        'CREATE TABLE semesters_local(id TEXT PRIMARY KEY,user_id TEXT,is_current INTEGER DEFAULT 0)',
+      );
+      await old.execute(
+        'CREATE TABLE deadlines_local(id TEXT PRIMARY KEY,user_id TEXT)',
+      );
+      await old.execute(
         'CREATE TABLE courses_local(id TEXT PRIMARY KEY, grade_components TEXT)',
       );
       await old.execute(
@@ -100,14 +106,120 @@ Future<Database> fresh({int? version}) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Thư viện theo môn chỉ hiển thị đúng tài khoản và course_id', () {
+    final rows = [
+      {'id': 'a', 'user_id': 'u', 'course_id': 'c'},
+      {'id': 'b', 'user_id': 'v', 'course_id': 'c'},
+      {'id': 'z', 'user_id': 'u', 'course_id': 'x'},
+    ];
+    expect(documentsForCourse(rows, 'u', 'c').single['id'], 'a');
+  });
+  test(
+    'File ngoại tuyến, gắn lại từ thư viện và gỡ giữ nguyên bản gốc',
+    () async {
+      final db = await fresh();
+      final dir = await Directory.systemTemp.createTemp('tv203');
+      addTearDown(() async {
+        await db.close();
+        await dir.delete(recursive: true);
+      });
+      final store = DocumentStore(db, 'u', directory: () async => dir);
+      const course = {'id': 'c', 'name': 'SQL'};
+      await db.insert('courses_local', {
+        ...course,
+        'user_id': 'u',
+        'code': 'IT',
+        'credits': 3,
+        'updated_at': 'now',
+      });
+      final src = await File('${dir.path}/a.pdf').writeAsBytes([1, 2, 3]);
+      final id = await store.add(
+        src,
+        'a.pdf',
+        course,
+        '',
+        'private',
+        kind: 'local_slide',
+      );
+      final row = (await store.find(id))!;
+      expect(row['resource_kind'], 'local_slide');
+      await store.patch(id, {'annotations_json': '[1]'});
+      await store.linkResource(row, null, null);
+      final file = File('${dir.path}/${row['local_path']}');
+      expect(await file.readAsBytes(), [1, 2, 3]);
+      final detached = (await store.find(id))!;
+      expect(detached['course_id'], isNull);
+      await store.linkResource(detached, 'c', 'local_reference');
+      final linked = (await store.list()).single;
+      expect(linked['local_path'], row['local_path']);
+      expect(linked['annotations_json'], '[1]');
+      await expectLater(
+        store.linkResource(linked, 'c', 'local_reference'),
+        throwsFormatException,
+      );
+      await expectLater(
+        DocumentStore(db, 'other').linkResource(linked, null, null),
+        throwsStateError,
+      );
+      expect((await store.find(id))!['course_id'], 'c');
+    },
+  );
+  test('Thay đề cương nguyên tử, bảo vệ bản cũ và chặn URL trùng', () async {
+    final db = await fresh();
+    addTearDown(db.close);
+    final store = DocumentStore(db, 'u');
+    await db.insert('courses_local', {
+      'id': 'c',
+      'name': 'SQL',
+      'user_id': 'u',
+      'code': 'IT',
+      'credits': 3,
+      'updated_at': 'now',
+    });
+    const kind = 'local_syllabus';
+    await store.addLink('c', kind, 'A', 'https://example.org/a');
+    final first = (await store.list()).single;
+    final id = first['id'] as String;
+    await expectLater(
+      store.addLink('c', kind, 'B', 'https://example.org/b'),
+      throwsFormatException,
+    );
+    await store.addLink('c', 'local_slide', 'C', 'http://example.org/c');
+    await expectLater(
+      store.addLink('c', kind, 'C', 'http://example.org/c', replaceId: id),
+      throwsFormatException,
+    );
+    expect((await store.find(id))!['course_id'], 'c');
+    await store.addLink('c', kind, 'B', 'https://example.org/b', replaceId: id);
+    expect((await store.find(id))!['course_id'], isNull);
+    final b = (await store.list()).singleWhere(
+      (r) => r['resource_kind'] == kind,
+    );
+    await store.remove(b);
+    expect(
+      documentsForCourse(await store.list(), 'u', 'c').single['title'],
+      'C',
+    );
+    await expectLater(
+      store.addLink('c', kind, 'D', 'file:///a'),
+      throwsFormatException,
+    );
+    await expectLater(
+      DocumentStore(
+        db,
+        'other',
+      ).addLink('c', kind, 'D', 'https://example.org/d'),
+      throwsStateError,
+    );
+  });
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
   for (final version in <int?>[null, 14, 16, 17]) {
     test(
-      version == null ? 'creates combined schema' : 'upgrades v$version to v18',
+      version == null ? 'creates combined schema' : 'upgrades v$version to v21',
       () async {
         final db = await fresh(version: version);
-        expect(await db.getVersion(), 18);
+        expect(await db.getVersion(), 21);
         expect(
           (await db.rawQuery('pragma integrity_check')).single.values.single,
           'ok',

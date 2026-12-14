@@ -43,24 +43,40 @@ Future<void> cacheSupabaseStudyCatalogue(
     final [semesters, courses, deadlines, documents] = result;
     final db = await database.database;
     await db.transaction((txn) async {
+      final current = await txn.query(
+        'semesters_local',
+        where: 'user_id=? AND is_current=1',
+        whereArgs: [userId],
+      );
+      final selected = semesters.where((s) => s['is_current'] == true);
       for (final semester in semesters) {
         await _cacheRow(txn, 'semesters_local', {
           ...semester,
-          'is_current': semester['is_current'] == true ? 1 : 0,
+          if (current.isNotEmpty)
+            'is_current': current.single['id'] == semester['id'] ? 1 : 0
+          else
+            'is_current': selected.length == 1 && semester['is_current'] == true
+                ? 1
+                : 0,
         });
       }
+      await txn.rawUpdate(
+        'UPDATE semesters_local SET is_current=1 WHERE user_id=? AND (SELECT COUNT(*) FROM semesters_local WHERE user_id=?)=1',
+        [userId, userId],
+      );
       for (final course in courses) {
         await _cacheRow(txn, 'courses_local', course);
       }
       for (final deadline in deadlines) {
         final pending = await txn.query(
           'deadlines_local',
-          columns: ['id'],
-          where: 'id = ? AND user_id = ? AND submission_file_path IS NOT NULL',
+          columns: ['origin', 'submission_file_path'],
+          where: 'id = ? AND user_id = ?',
           whereArgs: [deadline['id'], userId],
         );
-        final data = {...deadline};
-        if (pending.isNotEmpty) {
+        if (pending.firstOrNull?['origin'] == 'personal') continue;
+        final data = {...deadline, 'origin': 'server'};
+        if (pending.firstOrNull?['submission_file_path'] != null) {
           // A read from the server cannot acknowledge or replace our local file.
           data.remove('status');
           data.remove('submission_file_name');

@@ -1,11 +1,13 @@
 class Exam {
   const Exam({
     required this.id,
+    this.courseId,
     required this.courseName,
     required this.startsAt,
   });
 
   final String id;
+  final String? courseId;
   final String courseName;
   final DateTime startsAt;
 }

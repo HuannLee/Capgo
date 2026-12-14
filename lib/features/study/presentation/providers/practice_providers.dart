@@ -1,3 +1,4 @@
+import '../../data/practice_store.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/injection_container.dart';
@@ -15,4 +16,15 @@ final flashcardDecksProvider = FutureProvider.autoDispose.family(
 
 final quizQuestionsProvider = FutureProvider.autoDispose(
   (_) => const QuizCatalog().load(),
+);
+
+final practiceStoreProvider = Provider((ref) => PracticeStore(sl()));
+final courseChoicesProvider = FutureProvider.autoDispose.family(
+  (ref, String user) => ref.watch(practiceStoreProvider).courses(user),
+);
+final personalQuizzesProvider = FutureProvider.autoDispose.family(
+  (ref, String user) => ref.watch(practiceStoreProvider).sets(user),
+);
+final quizRecordsProvider = FutureProvider.autoDispose.family(
+  (ref, String user) => ref.watch(practiceStoreProvider).history(user),
 );

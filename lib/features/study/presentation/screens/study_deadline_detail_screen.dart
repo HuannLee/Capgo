@@ -1,3 +1,7 @@
+import '../widgets/assignment_ui.dart';
+import '../../../../core/widgets/paper_card.dart';
+import 'pomodoro_screen.dart';
+import 'assignment_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,87 +34,31 @@ class _StudyDeadlineDetailScreenState
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-
-    final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
-
-    return Scaffold(
-      backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          'Chi tiết bài tập',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: textPrimary,
-          ),
-        ),
-      ),
-      body: userId != widget.userId
-          ? Center(
-              child: Text(
-                'Bài tập không thuộc tài khoản hiện tại.',
-                style: TextStyle(fontSize: 14, color: secondaryText),
-              ),
-            )
-          : ref
-                .watch(studyDeadlineDetailProvider(_key))
-                .when(
-                  loading: () => Center(
-                    child: CircularProgressIndicator(color: primary),
-                  ),
-                  error: (_, _) => Center(
-                    child: Text(
-                      'Không thể tải bài tập.',
-                      style: TextStyle(fontSize: 14, color: secondaryText),
-                    ),
-                  ),
-                  data: (result) => result.match(
-                    (failure) => Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          failure.message,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 14, color: secondaryText),
-                        ),
-                      ),
-                    ),
-                    _content,
-                  ),
-                ),
+    Widget page(Widget child) => Scaffold(
+      backgroundColor: context.page,
+      appBar: context.studyBar('Chi tiết bài tập'),
+      body: Center(child: child),
     );
+    final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
+    if (userId != widget.userId) {
+      return page(const Text('Bài tập không thuộc tài khoản hiện tại.'));
+    }
+    Widget retry(String message) => page(
+      TextButton(
+        onPressed: () => ref.invalidate(studyDeadlineDetailProvider(_key)),
+        child: Text('$message Thử lại'),
+      ),
+    );
+    return ref
+        .watch(studyDeadlineDetailProvider(_key))
+        .when(
+          loading: () => page(const CircularProgressIndicator()),
+          error: (_, _) => retry('Không thể tải bài tập.'),
+          data: (r) => r.match((failure) => retry(failure.message), _content),
+        );
   }
 
   Widget _content(StudyDeadline deadline) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final successColor = isDark ? AppColors.sage : AppColors.success;
-    final successBg = isDark
-        ? AppColors.success.withValues(alpha: 0.22)
-        : AppColors.successSurface;
-
     final status = deadline.statusAt(DateTime.now());
     final isSubmitted = status == DeadlineStatus.submitted;
     final instructorPath = deadline.instructorFilePath;
@@ -121,336 +69,299 @@ class _StudyDeadlineDetailScreenState
     final hasInstructorFile =
         (instructorPath?.isNotEmpty ?? false) ||
         (instructorUrl?.isNotEmpty ?? false);
+    final personal = deadline.personal;
+    final pending = !personal && submissionPath != null && !deadline.confirmed;
+    final now = DateTime.now();
+    final urgent =
+        !isSubmitted &&
+        (DateUtils.isSameDay(deadline.dueAt, now) ||
+            deadline.dueAt.isBefore(now));
+    final source = instructorPath?.isNotEmpty == true
+        ? instructorPath
+        : instructorUrl;
+    final filename = Uri.tryParse(source ?? '')?.pathSegments.lastOrNull;
+    void openSubmission() {
+      if (submissionPath != null) {
+        _open(
+          () =>
+              ref.read(studyFileActionsProvider).openSubmission(submissionPath),
+          missing: 'Không tìm thấy file đã nộp trên thiết bị.',
+        );
+      } else if (submissionUrl != null) {
+        _open(
+          () => ref.read(studyFileActionsProvider).openLink(submissionUrl),
+          missing: 'Không tìm thấy file đã nộp.',
+        );
+      }
+    }
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        4,
-        16,
-        20 + MediaQuery.paddingOf(context).bottom,
-      ),
-      children: [
-        // Hero Assignment Summary Card
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: warmFill,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: surface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Text(
-                      deadline.courseName,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSubmitted
-                          ? successBg
-                          : primary.withValues(alpha: isDark ? 0.2 : 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      status.label,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: isSubmitted ? successColor : primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                deadline.title,
-                style: TextStyle(
-                  fontSize: 17.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.25,
-                  height: 1.25,
-                  color: textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 16,
-                      color: primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Hạn nộp ${deadline.formattedDue}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // Requirements Card
-        _DetailSectionCard(
-          title: 'Yêu cầu bài tập',
-          icon: Icons.assignment_outlined,
-          surface: surface,
-          softFill: softFill,
-          borderColor: borderColor,
-          primary: primary,
-          textPrimary: textPrimary,
-          child: Text(
-            description == null || description.isEmpty
-                ? 'Chưa có yêu cầu bài tập.'
-                : description,
-            style: TextStyle(
-              fontSize: 13.5,
-              height: 1.4,
-              color: description == null || description.isEmpty
-                  ? secondaryText
-                  : textPrimary,
+    final canOpen =
+        submissionPath != null || isSubmitted && submissionUrl != null;
+    return Scaffold(
+      backgroundColor: context.page,
+      appBar: context.studyBar(
+        'Chi tiết bài tập',
+        actions: [
+          if (personal)
+            PopupMenuButton<String>(
+              enabled: !_working,
+              icon: const Icon(Icons.more_horiz),
+              onSelected: (a) {
+                if (a == 'edit') {
+                  editAssignment(context, widget.userId, item: deadline);
+                } else {
+                  _change(PersonalAction.delete);
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
+                PopupMenuItem(value: 'delete', child: Text('Xóa')),
+              ],
             ),
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // Instructor Material Card
-        _DetailSectionCard(
-          title: 'Tài liệu giảng viên',
-          icon: Icons.folder_open_outlined,
-          surface: surface,
-          softFill: softFill,
-          borderColor: borderColor,
-          primary: primary,
-          textPrimary: textPrimary,
-          child: hasInstructorFile
-              ? SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: primary,
-                      backgroundColor: softFill,
-                      side: BorderSide(color: borderColor),
-                      minimumSize: const Size(double.infinity, 40),
-                      shape: const StadiumBorder(),
-                    ),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                    label: const Text(
-                      'Mở tài liệu giảng viên',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: context.cream,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.school_outlined,
+                            color: context.coffee,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              deadline.courseName,
+                              style: strong.copyWith(color: context.coffee),
+                            ),
+                          ),
+                        ],
                       ),
+                      DeadlineBadge(deadline, now, showSync: false),
+                    ],
+                  ),
+                  if (pending)
+                    Text(
+                      'Chờ đồng bộ',
+                      style: strong.copyWith(color: context.coffee),
                     ),
-                    onPressed: () => _open(
-                      () => ref
-                          .read(studyFileActionsProvider)
-                          .openInstructorFile(instructorPath, instructorUrl),
-                      missing: 'Tài liệu chưa được tải về thiết bị.',
-                    ),
-                  ),
-                )
-              : Text(
-                  'Chưa có tài liệu giảng viên.',
-                  style: TextStyle(fontSize: 13.5, color: secondaryText),
-                ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // Submission Card
-        _DetailSectionCard(
-          title: 'Bài nộp',
-          icon: Icons.upload_file_outlined,
-          surface: surface,
-          softFill: softFill,
-          borderColor: borderColor,
-          primary: primary,
-          textPrimary: textPrimary,
-          trailing: submissionPath != null
-              ? Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: isDark ? 0.2 : 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'Chờ đồng bộ',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: primary,
-                    ),
-                  ),
-                )
-              : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (deadline.submissionName case final name?) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: softFill,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor, width: 0.9),
-                  ),
-                  child: Row(
+                  const SizedBox(height: 16),
+                  Text(deadline.title, style: strong.copyWith(fontSize: 22)),
+                  const Divider(height: 30),
+                  Row(
                     children: [
                       Icon(
-                        Icons.insert_drive_file_outlined,
-                        size: 18,
-                        color: primary,
+                        Icons.schedule,
+                        color: urgent ? context.urgent : context.coffee,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
-                          name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: textPrimary,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              personal ? 'Hạn hoàn thành' : 'Hạn nộp',
+                              style: TextStyle(
+                                color: context.muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              deadline.formattedDue,
+                              style: strong.copyWith(
+                                fontSize: 16,
+                                color: urgent ? context.urgent : null,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
+                ],
+              ),
+            ),
+            sectionTitle('Yêu cầu bài tập'),
+            PaperCard(
+              child: Text(
+                description == null || description.isEmpty
+                    ? 'Chưa có yêu cầu bài tập.'
+                    : description,
+                style: const TextStyle(height: 1.6),
+              ),
+            ),
+            if (hasInstructorFile) ...[
+              const SizedBox(height: 8),
+              StudyFileRow(
+                filename?.isNotEmpty == true ? filename! : 'Tệp đính kèm',
+                source: source,
+                meta: personal ? 'Mở file đính kèm' : 'Mở tài liệu giảng viên',
+                onTap: () => _open(
+                  () => deadline.personal
+                      ? ref
+                            .read(studyFileActionsProvider)
+                            .openSubmission(instructorPath!)
+                      : ref
+                            .read(studyFileActionsProvider)
+                            .openInstructorFile(instructorPath, instructorUrl),
+                  missing: 'Tài liệu chưa được tải về thiết bị.',
                 ),
-                const SizedBox(height: 12),
+              ),
+            ] else if (!personal)
+              const Text('Chưa có tài liệu giảng viên.'),
+            sectionTitle(personal ? 'Bài làm của bạn' : 'Bài nộp'),
+            if (canOpen || deadline.submissionName != null)
+              StudyFileRow(
+                deadline.submissionName ?? 'Bài làm',
+                source: submissionPath ?? submissionUrl,
+                meta: canOpen
+                    ? 'Mở file đã nộp'
+                    : 'Chưa có thông tin file nộp.',
+                onTap: canOpen ? openSubmission : null,
+              )
+            else if (!personal)
+              Text(
+                isSubmitted
+                    ? 'Chưa có thông tin file nộp.'
+                    : 'Chưa chọn tệp để nộp.',
+              ),
+            if (deadline.lateCompletion)
+              Text(deadline.personal ? 'Hoàn thành muộn' : 'Nộp muộn'),
+            if (deadline.confirmed) const Text('Máy chủ đã xác nhận nộp bài.'),
+            if (isSubmitted && !deadline.personal && !deadline.confirmed)
+              const Text('Chưa có xác nhận từ máy chủ.'),
+            if (personal)
+              Text(
+                'Đánh dấu hoàn thành chỉ cập nhật tiến độ cá nhân trong CapGo.',
+                style: TextStyle(color: context.muted, fontSize: 13),
+              ),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (!isSubmitted)
+                  TextButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => PomodoroScreen(
+                          userId: widget.userId,
+                          courseId: deadline.courseId,
+                          goalTitle: deadline.title,
+                          taskId: 'd:${deadline.id}',
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.timer_outlined),
+                    label: const Text('Bắt đầu tập trung'),
+                  ),
+                if (personal && deadline.status == DeadlineStatus.todo)
+                  OutlinedButton(
+                    onPressed: _working
+                        ? null
+                        : () => _change(PersonalAction.start),
+                    child: const Text('Bắt đầu làm'),
+                  ),
               ],
-              if (submissionPath != null)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: primary,
-                    side: BorderSide(color: primary.withValues(alpha: 0.5)),
-                    minimumSize: const Size(double.infinity, 44),
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: const Icon(Icons.description_outlined, size: 18),
-                  label: const Text(
-                    'Mở file đã nộp',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  onPressed: () => _open(
-                    () => ref
-                        .read(studyFileActionsProvider)
-                        .openSubmission(submissionPath),
-                    missing: 'Không tìm thấy file đã nộp trên thiết bị.',
-                  ),
-                )
-              else if (isSubmitted && submissionUrl != null)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: primary,
-                    side: BorderSide(color: primary.withValues(alpha: 0.5)),
-                    minimumSize: const Size(double.infinity, 44),
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: const Icon(Icons.description_outlined, size: 18),
-                  label: const Text(
-                    'Mở file đã nộp',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  onPressed: () => _open(
-                    () => ref
-                        .read(studyFileActionsProvider)
-                        .openLink(submissionUrl),
-                    missing: 'Không tìm thấy file đã nộp.',
-                  ),
-                )
-              else if (!isSubmitted)
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: primary,
-                    foregroundColor: primaryOnFill,
-                    minimumSize: const Size(double.infinity, 48),
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: const Icon(Icons.attach_file_rounded, size: 19),
-                  label: Text(
-                    _working ? 'Đang xử lý…' : 'Chọn file để nộp',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  onPressed: _working ? null : _pickAndSubmit,
-                )
-              else if (deadline.submissionName == null)
-                Text(
-                  'Chưa có thông tin file nộp.',
-                  style: TextStyle(fontSize: 13.5, color: secondaryText),
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
+      ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (personal)
+            StudyAction(
+              _working
+                  ? 'Đang xử lý…'
+                  : isSubmitted
+                  ? 'Mở lại'
+                  : 'Đánh dấu hoàn thành',
+              _working
+                  ? null
+                  : () => _change(
+                      isSubmitted
+                          ? PersonalAction.reopen
+                          : PersonalAction.complete,
+                    ),
+              icon: isSubmitted ? Icons.undo : Icons.check,
+            )
+          else if (!isSubmitted)
+            StudyAction(
+              _working ? 'Đang xử lý…' : 'Chọn file để nộp',
+              _working ? null : _pickAndSubmit,
+              icon: Icons.attach_file,
+            )
+          else if (canOpen)
+            StudyAction('Xem bài nộp', openSubmission, icon: Icons.open_in_new),
+        ],
+      ),
     );
   }
 
+  Future<void> _change(PersonalAction action) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      final deleting = action == PersonalAction.delete;
+      if (deleting &&
+          await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('Xóa bài tập cá nhân?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(c),
+                      child: const Text('Hủy'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('Xóa'),
+                    ),
+                  ],
+                ),
+              ) !=
+              true) {
+        return;
+      }
+      if (!mounted || !_ownsRoute) return;
+      await ref
+          .read(deadlineRepositoryProvider)
+          .changePersonal(widget.userId, widget.deadlineId, action);
+      if (!mounted) return;
+      ref.invalidate(studyDeadlinesProvider(widget.userId));
+      if (deleting) {
+        Navigator.pop(context);
+      } else {
+        ref.invalidate(studyDeadlineDetailProvider(_key));
+      }
+    } catch (_) {
+      if (mounted) _message('Không thể cập nhật bài tập. Vui lòng thử lại.');
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _pickAndSubmit() async {
+    if (_working) return;
     setState(() => _working = true);
     try {
       final file = await ref.read(studyFileActionsProvider).pickSubmission();
@@ -458,15 +369,18 @@ class _StudyDeadlineDetailScreenState
 
       final isDark = Theme.of(context).brightness == Brightness.dark;
       final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-      final softFill =
-          isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+      final softFill = isDark
+          ? AppColors.darkSurfaceElevated
+          : const Color(0xFFF2EAE0);
       final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
       final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
       final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-      final textPrimary =
-          isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-      final secondaryText =
-          isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+      final textPrimary = isDark
+          ? AppColors.darkTextPrimary
+          : AppColors.textPrimary;
+      final secondaryText = isDark
+          ? AppColors.darkTextSecondary
+          : AppColors.textSecondary;
 
       final confirmed = await showDialog<bool>(
         context: context,
@@ -485,33 +399,45 @@ class _StudyDeadlineDetailScreenState
             ),
           ),
           content: SingleChildScrollView(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: softFill,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: borderColor),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.insert_drive_file_outlined,
-                    size: 18,
-                    color: primary,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'File sẽ được lưu trên thiết bị. Chưa có xác nhận từ máy chủ.',
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      file.name,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary,
+                  decoration: BoxDecoration(
+                    color: softFill,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.insert_drive_file_outlined,
+                        size: 18,
+                        color: primary,
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          file.name,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           actions: [
@@ -578,76 +504,4 @@ class _StudyDeadlineDetailScreenState
 
   void _message(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-}
-
-class _DetailSectionCard extends StatelessWidget {
-  const _DetailSectionCard({
-    required this.title,
-    required this.icon,
-    required this.surface,
-    required this.softFill,
-    required this.borderColor,
-    required this.primary,
-    required this.textPrimary,
-    required this.child,
-    this.trailing,
-  });
-
-  final String title;
-  final IconData icon;
-  final Color surface;
-  final Color softFill;
-  final Color borderColor;
-  final Color primary;
-  final Color textPrimary;
-  final Widget child;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: softFill,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, size: 16, color: primary),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: textPrimary,
-                  ),
-                ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          child,
-        ],
-      ),
-    );
-  }
 }

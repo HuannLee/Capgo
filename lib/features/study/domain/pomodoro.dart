@@ -13,7 +13,27 @@ enum PomodoroMode {
 typedef FocusInterval = ({DateTime start, DateTime end});
 
 class FocusSession {
-  const FocusSession(this.id, this.intervals);
+  const FocusSession(
+    this.id,
+    this.intervals, {
+    this.courseId,
+    this.courseName,
+    this.taskId,
+    this.taskTitle,
+    this.completed,
+  });
+  final String? courseId, courseName, taskId, taskTitle;
+  final bool? completed;
+  Duration within(DateTime from, DateTime until) {
+    var total = Duration.zero;
+    for (final interval in intervals) {
+      final a = interval.start.isBefore(from) ? from : interval.start;
+      final b = interval.end.isAfter(until) ? until : interval.end;
+      if (b.isAfter(a)) total += b.difference(a);
+    }
+    return total;
+  }
+
   final String id;
   final List<FocusInterval> intervals;
 }
@@ -85,7 +105,16 @@ class PomodoroTimer {
     final id = _id;
     _id = null;
     final session = id != null && _intervals.isNotEmpty
-        ? FocusSession(id, List.unmodifiable(_intervals))
+        ? FocusSession(
+            id,
+            List.unmodifiable(_intervals),
+            completed:
+                _intervals.fold<Duration>(
+                  Duration.zero,
+                  (sum, i) => sum + i.end.difference(i.start),
+                ) >=
+                mode.duration,
+          )
         : null;
     _intervals.clear();
     return session;

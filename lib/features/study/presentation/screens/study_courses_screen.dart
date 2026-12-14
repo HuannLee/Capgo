@@ -1,3 +1,10 @@
+import '../widgets/assignment_ui.dart';
+import 'package:flutter/services.dart';
+import '../widgets/course_session_details.dart';
+import '../widgets/course_documents.dart';
+import '../../../documents/library_screen.dart';
+import 'semester_plan_screen.dart';
+import 'assignment_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,14 +24,17 @@ class StudyCoursesScreen extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
     final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final softFill = isDark
+        ? AppColors.darkSurfaceElevated
+        : const Color(0xFFF2EAE0);
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
     final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
     final successColor = isDark ? AppColors.sage : AppColors.success;
 
     final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
@@ -55,13 +65,13 @@ class StudyCoursesScreen extends ConsumerWidget {
           : ref
                 .watch(studyCoursesProvider(userId))
                 .when(
-                  loading: () => Center(
-                    child: CircularProgressIndicator(color: primary),
-                  ),
+                  loading: () =>
+                      Center(child: CircularProgressIndicator(color: primary)),
                   error: (_, _) => Center(
-                    child: Text(
-                      'Không thể tải môn đang học.',
-                      style: TextStyle(fontSize: 14, color: secondaryText),
+                    child: TextButton(
+                      onPressed: () =>
+                          ref.invalidate(studyCoursesProvider(userId)),
+                      child: const Text('Không thể tải môn đang học. Thử lại'),
                     ),
                   ),
                   data: (courses) => courses.isEmpty
@@ -94,6 +104,16 @@ class StudyCoursesScreen extends ConsumerWidget {
                                     color: secondaryText,
                                   ),
                                 ),
+                                TextButton(
+                                  onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const SemesterPlanScreen(),
+                                    ),
+                                  ),
+                                  child: const Text('Kế hoạch học kỳ'),
+                                ),
                               ],
                             ),
                           ),
@@ -107,9 +127,13 @@ class StudyCoursesScreen extends ConsumerWidget {
                                 const SizedBox(height: 10),
                             itemBuilder: (context, index) {
                               final course = courses[index];
-                              final progress = course.progressFor(
-                                course.assignments(deadlines),
-                              );
+                              final tasks = course.assignments(deadlines);
+                              final progress = course.progressFor(tasks);
+                              final done = tasks
+                                  .where(
+                                    (d) => d.status == DeadlineStatus.submitted,
+                                  )
+                                  .length;
                               final isCompleted =
                                   progress != null && progress >= 100;
                               final progressAccent = isCompleted
@@ -172,6 +196,14 @@ class StudyCoursesScreen extends ConsumerWidget {
                                                   color: textPrimary,
                                                 ),
                                               ),
+                                              if (course.code.isNotEmpty)
+                                                Text(
+                                                  '${course.code} · ${course.credits} tín chỉ',
+                                                ),
+                                              if (tasks.isNotEmpty)
+                                                Text(
+                                                  '$done/${tasks.length} bài đã hoàn thành',
+                                                ),
                                               const SizedBox(height: 6),
                                               Container(
                                                 padding:
@@ -256,10 +288,9 @@ class _CourseDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     final active = ref.watch(authControllerProvider.select((s) => s.user?.id));
     if (active != userId) {
@@ -279,160 +310,333 @@ class _CourseDetailScreen extends ConsumerWidget {
       );
     }
 
-    final syllabus = course.syllabus?.trim() ?? '';
-    final meet = course.meetUrl?.trim() ?? '';
+    final latest =
+        ref
+            .watch(studyCoursesProvider(userId))
+            .value
+            ?.where((c) => c.id == course.id)
+            .firstOrNull ??
+        course;
+    final meet = latest.meetUrl?.trim() ?? '';
+    final syllabus = latest.syllabus?.trim() ?? '';
     final syllabusUri = Uri.tryParse(syllabus);
-
-    return Scaffold(
-      backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          course.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: textPrimary,
-          ),
+    final meta = '${latest.code} · ${latest.credits} tín chỉ';
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        backgroundColor: context.page,
+        appBar: context.studyBar('Chi tiết môn học'),
+        body: _CourseAssignments(
+          userId: userId,
+          builder: (deadlines) {
+            final assignments = latest.assignments(deadlines);
+            final done = assignments
+                .where((d) => d.status == DeadlineStatus.submitted)
+                .length;
+            final progress = latest.progressFor(assignments);
+            const padding = EdgeInsets.fromLTRB(16, 12, 16, 24);
+            return NestedScrollView(
+              headerSliverBuilder: (_, inner) => [
+                SliverToBoxAdapter(
+                  child: Container(
+                    margin: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: context.cream,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          latest.name,
+                          style: heading.copyWith(fontSize: 21),
+                        ),
+                        Text(
+                          [
+                            meta,
+                            if (latest.term.isNotEmpty) latest.term,
+                          ].join(' · '),
+                          style: TextStyle(color: context.muted, fontSize: 13),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '$done/${assignments.length} bài tập đã hoàn thành',
+                              style: strong.copyWith(fontSize: 13),
+                            ),
+                            Text(
+                              '${progress ?? 0}%',
+                              style: strong.copyWith(color: context.sage),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                          value: (progress ?? 0) / 100,
+                          minHeight: 8,
+                          color: context.sage,
+                          backgroundColor: context.scheme.surface,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              body: Column(
+                children: [
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: context.track,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: TabBar(
+                      isScrollable:
+                          MediaQuery.sizeOf(context).width <
+                          MediaQuery.textScalerOf(context).scale(320),
+                      labelColor: context.coffee,
+                      unselectedLabelColor: context.muted,
+                      labelStyle: strong.copyWith(fontSize: 13),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      dividerColor: Colors.transparent,
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicator: BoxDecoration(
+                        color: context.scheme.surface,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      tabs: const [
+                        Tab(height: 38, text: 'Tài liệu'),
+                        Tab(height: 38, text: 'Bài tập'),
+                        Tab(height: 38, text: 'Thông tin'),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        ListView(
+                          padding: padding,
+                          children: [
+                            for (final entry in const {
+                              CourseResourceKind.syllabus: 'Đề cương',
+                              CourseResourceKind.slide: 'Slide',
+                              CourseResourceKind.reference: 'Tham khảo',
+                            }.entries)
+                              CourseDocuments(
+                                owner: userId,
+                                course: latest,
+                                kind: entry.key,
+                                label: entry.value,
+                                link: (title, url) =>
+                                    _Link(label: title, url: url),
+                                legacy: [
+                                  if (entry.key ==
+                                          CourseResourceKind.syllabus &&
+                                      syllabus.isNotEmpty)
+                                    if (syllabusUri != null &&
+                                        syllabusUri.hasAuthority)
+                                      _Link(label: 'Mở Syllabus', url: syllabus)
+                                    else
+                                      Text(syllabus),
+                                ],
+                              ),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: context.coffee,
+                              ),
+                              icon: const Icon(
+                                Icons.menu_book_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Mở thư viện tài liệu'),
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => LibraryScreen(
+                                    ownerId: userId,
+                                    courseId: course.id,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        ListView(
+                          padding: padding,
+                          children: [
+                            FilledButton.icon(
+                              icon: const Icon(Icons.add),
+                              label: const Text('Thêm bài tập'),
+                              onPressed: () => editAssignment(
+                                context,
+                                userId,
+                                courseId: course.id,
+                              ),
+                            ),
+                            if (assignments.isEmpty)
+                              const Text('Chưa có bài tập.'),
+                            for (final deadline in assignments)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: StudyDeadlineTile(
+                                  userId: userId,
+                                  deadline: deadline,
+                                  now: DateTime.now(),
+                                ),
+                              ),
+                          ],
+                        ),
+                        ListView(
+                          padding: padding,
+                          children: [
+                            _Section(
+                              title: 'Môn học',
+                              icon: Icons.school_outlined,
+                              children: [
+                                Text(latest.name),
+                                Text(meta),
+                                Text(latest.term),
+                                if (latest.session case final session?)
+                                  CourseSessionDetails(
+                                    session: session,
+                                    showWeekday: true,
+                                  ),
+                              ],
+                            ),
+                            _Section(
+                              title: 'Link Meet',
+                              icon: Icons.videocam_outlined,
+                              children: [
+                                TextButton(
+                                  onPressed: () async {
+                                    var value = meet;
+                                    final url = await showDialog<String>(
+                                      context: context,
+                                      builder: (c) => AlertDialog(
+                                        scrollable: true,
+                                        title: const Text('Link Meet cá nhân'),
+                                        content: TextFormField(
+                                          initialValue: meet,
+                                          onChanged: (s) => value = s,
+                                          decoration: const InputDecoration(
+                                            hintText:
+                                                'https://meet.google.com/…',
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(c, ''),
+                                            child: const Text(
+                                              'Bỏ link cá nhân',
+                                            ),
+                                          ),
+                                          FilledButton(
+                                            onPressed: () =>
+                                                Navigator.pop(c, value.trim()),
+                                            child: const Text('Lưu'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (url == null ||
+                                        !context.mounted ||
+                                        ref
+                                                .read(authControllerProvider)
+                                                .user
+                                                ?.id !=
+                                            userId) {
+                                      return;
+                                    }
+                                    try {
+                                      final uri = Uri.tryParse(url);
+                                      if (url.isNotEmpty &&
+                                          (uri == null ||
+                                              uri.scheme != 'https' ||
+                                              uri.host.isEmpty)) {
+                                        throw const FormatException();
+                                      }
+                                      await ref
+                                          .read(studyCourseStoreProvider)
+                                          .saveMeet(
+                                            userId,
+                                            course.id,
+                                            url.isEmpty ? null : url,
+                                          );
+                                      if (context.mounted) {
+                                        ref.invalidate(
+                                          studyCoursesProvider(userId),
+                                        );
+                                      }
+                                    } catch (_) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Không thể lưu. Kiểm tra liên kết HTTPS.',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                                  child: Text(
+                                    meet.isEmpty
+                                        ? 'Thêm link cá nhân'
+                                        : 'Sửa link cá nhân',
+                                  ),
+                                ),
+                                if (meet.isEmpty)
+                                  Text(
+                                    'Chưa có Link Meet.',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: secondaryText,
+                                    ),
+                                  )
+                                else ...[
+                                  _Link(label: 'Mở Link Meet', url: meet),
+                                  TextButton.icon(
+                                    icon: const Icon(Icons.copy),
+                                    label: const Text('Sao chép liên kết'),
+                                    onPressed: () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(text: meet),
+                                      );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Đã sao chép liên kết.',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
-      body: _CourseAssignments(
-        userId: userId,
-        builder: (deadlines) {
-          final assignments = course.assignments(deadlines);
-          final now = DateTime.now();
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-            children: [
-              _Section(
-                title: 'Syllabus',
-                icon: Icons.description_outlined,
-                children: [
-                  if (syllabusUri != null && syllabusUri.hasAuthority)
-                    _Link(label: 'Mở Syllabus', url: syllabus)
-                  else
-                    Text(
-                      syllabus.isEmpty ? 'Chưa có Syllabus.' : syllabus,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.48,
-                        color: syllabus.isEmpty ? secondaryText : textPrimary,
-                      ),
-                    ),
-                ],
-              ),
-              _resources(
-                context,
-                CourseResourceKind.slide,
-                'Slide',
-                Icons.slideshow_outlined,
-              ),
-              _resources(
-                context,
-                CourseResourceKind.reference,
-                'Reference',
-                Icons.library_books_outlined,
-              ),
-              _Section(
-                title: 'Link Meet',
-                icon: Icons.videocam_outlined,
-                children: [
-                  if (meet.isEmpty)
-                    Text(
-                      'Chưa có Link Meet.',
-                      style: TextStyle(fontSize: 13.5, color: secondaryText),
-                    )
-                  else
-                    _Link(label: 'Mở Link Meet', url: meet),
-                ],
-              ),
-              _Section(
-                title: 'Bài tập',
-                icon: Icons.assignment_outlined,
-                children: [
-                  if (assignments.isEmpty)
-                    Text(
-                      'Chưa có bài tập.',
-                      style: TextStyle(fontSize: 13.5, color: secondaryText),
-                    )
-                  else
-                    for (final deadline in assignments)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: StudyDeadlineTile(
-                          userId: userId,
-                          deadline: deadline,
-                          now: now,
-                        ),
-                      ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _resources(
-    BuildContext context,
-    CourseResourceKind kind,
-    String label,
-    IconData icon,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final dividerColor = textPrimary.withValues(alpha: 0.08);
-
-    final items = course.resources.where((item) => item.kind == kind).toList();
-    return _Section(
-      title: label,
-      icon: icon,
-      children: [
-        if (items.isEmpty)
-          Text(
-            'Chưa có $label.',
-            style: TextStyle(fontSize: 13.5, color: secondaryText),
-          ),
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Divider(height: 1, thickness: 1, color: dividerColor),
-            ),
-          if (items[i].url?.trim().isNotEmpty ?? false)
-            _Link(label: items[i].title, url: items[i].url!)
-          else
-            Text(
-              items[i].title,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: textPrimary,
-              ),
-            ),
-          if (items[i].content?.trim().isNotEmpty ?? false)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                items[i].content!,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.45,
-                  color: secondaryText,
-                ),
-              ),
-            ),
-        ],
-      ],
     );
   }
 }
@@ -447,21 +651,24 @@ class _CourseAssignments extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     final error = Center(
-      child: Text(
-        'Không thể tải bài tập của môn.',
-        style: TextStyle(fontSize: 14, color: secondaryText),
+      child: TextButton(
+        onPressed: () => ref.invalidate(studyDeadlinesProvider(userId)),
+        child: Text(
+          'Không thể tải bài tập của môn. Thử lại',
+          style: TextStyle(color: secondaryText),
+        ),
       ),
     );
     return ref
         .watch(studyDeadlinesProvider(userId))
         .when(
-          loading: () => Center(
-            child: CircularProgressIndicator(color: primary),
-          ),
+          loading: () =>
+              Center(child: CircularProgressIndicator(color: primary)),
           error: (_, _) => error,
           data: (result) => result.match((_) => error, builder),
         );
@@ -483,12 +690,14 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final softFill = isDark
+        ? AppColors.darkSurfaceElevated
+        : const Color(0xFFF2EAE0);
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
     final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -544,51 +753,27 @@ class _Link extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: TextButton.icon(
-        style: TextButton.styleFrom(
-          backgroundColor: softFill,
-          foregroundColor: primary,
-          side: BorderSide(color: borderColor, width: 0.9),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          alignment: AlignmentDirectional.centerStart,
-        ),
-        icon: const Icon(Icons.open_in_new_rounded, size: 17),
-        label: Text(
-          label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-        ),
-        onPressed: () async {
-          StudyOpenResult result;
-          try {
-            result = await ref.read(studyFileActionsProvider).openLink(url);
-          } on Exception {
-            result = StudyOpenResult.failed;
-          }
-          if (!context.mounted || result == StudyOpenResult.opened) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                result == StudyOpenResult.offline
-                    ? 'Đang offline và tài liệu chưa được tải.'
-                    : 'Không thể mở liên kết.',
-              ),
+    return StudyFileRow(
+      label,
+      source: url,
+      onTap: () async {
+        StudyOpenResult result;
+        try {
+          result = await ref.read(studyFileActionsProvider).openLink(url);
+        } on Exception {
+          result = StudyOpenResult.failed;
+        }
+        if (!context.mounted || result == StudyOpenResult.opened) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result == StudyOpenResult.offline
+                  ? 'Đang offline và tài liệu chưa được tải.'
+                  : 'Không thể mở liên kết.',
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

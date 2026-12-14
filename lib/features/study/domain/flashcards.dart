@@ -58,9 +58,11 @@ class FlashcardDeck {
     required this.title,
     required this.cards,
     required this.rememberedDays,
+    this.courseId,
   });
 
   final String id;
+  final String? courseId;
   final String title;
   final List<StudyFlashcard> cards;
   final Set<String> rememberedDays;
@@ -113,6 +115,7 @@ List<FlashcardDeck> searchFlashcardDecks(
       deck.title,
       for (final card in deck.cards) ...[
         card.content.front,
+        card.content.back,
         ...card.content.tags,
       ],
     ].map(_normalizeSearch).toList();
@@ -139,7 +142,13 @@ String _normalizeSearch(String text) {
 
 abstract interface class FlashcardRepository {
   Future<List<FlashcardDeck>> decks(String userId);
-  Future<void> createDeck(String userId, String title);
+  Future<void> createDeck(
+    String userId,
+    String title, {
+    String? courseId,
+    String? deckId,
+  });
+  Future<void> remove(String userId, String deckId, {String? cardId});
   Future<void> saveCard(
     String userId,
     String deckId,

@@ -11,7 +11,14 @@ class _Flashcards implements FlashcardRepository {
   final days = <String>{};
 
   @override
-  Future<void> createDeck(String userId, String title) async {
+  Future<void> remove(String userId, String deckId, {String? cardId}) async {}
+  @override
+  Future<void> createDeck(
+    String userId,
+    String title, {
+    String? courseId,
+    String? deckId,
+  }) async {
     this.title = title;
   }
 
@@ -70,6 +77,9 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              courseChoicesProvider(
+                'student',
+              ).overrideWith((_) async => <String, String>{}),
               flashcardRepositoryProvider.overrideWithValue(repository),
             ],
             child: MaterialApp(
@@ -89,7 +99,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        await tap('Tạo bộ thẻ');
+        await tap('+ Tạo bộ thẻ');
         await tap('Lưu bộ thẻ');
         expect(find.text('Nhập tên bộ thẻ.'), findsOneWidget);
         await tester.enterText(find.byType(TextField).last, 'Cơ sở dữ liệu');
@@ -109,7 +119,7 @@ void main() {
         final search = find.byType(TextField);
         await tester.enterText(search, 'rang buoc');
         await tester.pumpAndSettle();
-        expect(find.text('1 thẻ đến hạn'), findsOneWidget);
+        expect(find.text('1 thẻ'), findsOneWidget);
         await tap('Cơ sở dữ liệu');
         await tap('Primary key');
         await tester.ensureVisible(fields.at(1));
@@ -121,16 +131,22 @@ void main() {
         tester.view.resetViewInsets();
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await tap('Ôn tập hôm nay');
+        await tap('Bắt đầu ôn');
         expect(find.text('Đã nhớ'), findsNothing);
         await tap('Lật thẻ');
         expect(find.text('Unique and non-null'), findsOneWidget);
         expect(find.text('Khó'), findsOneWidget);
         expect(find.text('Tạm ổn'), findsOneWidget);
         await tap('Đã nhớ');
+        expect(find.textContaining('sau 7 ngày'), findsOneWidget);
+        expect(repository.card!.lastRating, isNull);
+        await tap('Xem lại câu hỏi');
+        expect(find.text('Unique and non-null'), findsNothing);
+        await tap('Lật thẻ');
+        await tap('Hoàn thành');
         await tap('Hoàn tất ôn tập');
-        expect(find.text('0 thẻ đến hạn'), findsOneWidget);
-        expect(find.text('1 thẻ · 100% ghi nhớ'), findsOneWidget);
+        expect(find.text('0 thẻ'), findsOneWidget);
+        expect(find.text('Đã nhớ 100%'), findsOneWidget);
         for (final query in ['CO SO du lieu', 'rang buoc', 'primary key']) {
           await tester.enterText(search, query);
           await tester.pumpAndSettle();

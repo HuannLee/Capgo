@@ -64,37 +64,38 @@ void main() {
           );
           await tester.pumpAndSettle();
           Future<void> tap(String label) async {
-            final item = find.text(label);
+            final item = find.text(label).last;
             await tester.ensureVisible(item);
             await tester.tap(item);
             await tester.pumpAndSettle();
           }
 
           await tap('Bắt đầu Quiz');
-          expect(find.text('Câu 1/2'), findsOneWidget);
-          expect(find.text('01:00'), findsOneWidget);
+          await tap('Làm bài');
+          expect(find.text('Câu 1 / 2'), findsOneWidget);
+          expect(find.text('Còn 01:00'), findsOneWidget);
           await tap('B');
-          expect(find.text('Đã chọn'), findsOneWidget);
-          await tap('Câu sau');
+          await tap('Xác nhận đáp án');
           await tap('D');
           if (manual) {
             expect(find.text('Nộp bài').hitTestable(), findsOneWidget);
             await tap('Nộp bài');
+            await tap('Xác nhận nộp');
           }
           now = now.add(const Duration(seconds: 60));
           await tester.pump(const Duration(seconds: 1));
-          expect(find.text('Điểm 1/2'), findsOneWidget);
+          expect(find.text('1 / 2'), findsOneWidget);
           expect(find.text('Reason'), findsNothing);
-          await tap('Xem lại đáp án');
-          expect(find.text('Câu 1/2'), findsOneWidget);
-          expect(find.text('A'), findsOneWidget);
-          expect(find.text('B'), findsOneWidget);
+          await tap('1');
+          expect(find.text('Câu 1 / 2'), findsOneWidget);
+          expect(find.text('A'), findsNWidgets(2));
+          expect(find.text('B'), findsNWidgets(2));
           expect(find.text('Đáp án đúng · Bạn đã chọn'), findsOneWidget);
           expect(find.text('Reason'), findsOneWidget);
           expect(find.text('Second question'), findsNothing);
 
           await tap('Câu sau');
-          expect(find.text('Câu 2/2'), findsOneWidget);
+          expect(find.text('Câu 2 / 2'), findsOneWidget);
           expect(find.text('Bạn đã chọn'), findsOneWidget);
           expect(find.text('Đáp án đúng'), findsOneWidget);
           expect(find.text('Second reason'), findsOneWidget);
@@ -102,7 +103,9 @@ void main() {
           expect(find.text('Question'), findsOneWidget);
           await tap('Câu sau');
           await tap('Về kết quả');
-          expect(find.text('Điểm 1/2'), findsOneWidget);
+          expect(find.text('1 / 2'), findsOneWidget);
+          await tap('2');
+          expect(find.text('Second reason'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );

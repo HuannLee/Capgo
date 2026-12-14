@@ -1,3 +1,5 @@
+import '../widgets/assignment_ui.dart';
+import 'assignment_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -26,6 +28,7 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
   bool _showAll = false;
   String _query = '';
   DeadlineStatus? _status;
+  String? _course;
 
   @override
   void initState() {
@@ -39,270 +42,232 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
     super.dispose();
   }
 
-  InputDecoration _fieldDecoration({
-    required String labelText,
-    required Color fillColor,
-    required Color borderColor,
-    required Color primary,
-    required Color secondaryText,
-    Widget? prefixIcon,
-    Widget? suffixIcon,
-  }) {
-    return InputDecoration(
-      labelText: labelText,
-      labelStyle: TextStyle(fontSize: 13, color: secondaryText),
-      filled: true,
-      fillColor: fillColor,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      prefixIcon: prefixIcon,
-      suffixIcon: suffixIcon,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: primary, width: 1.5),
-      ),
-    );
-  }
-
+  bool expanded = false;
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final hintText = isDark ? const Color(0xFF87796E) : AppColors.textHint;
-
+    ref.listen(authControllerProvider.select((s) => s.user?.id), (
+      previous,
+      next,
+    ) {
+      if (previous != next) {
+        _searchCtrl.clear();
+        setState(() {
+          _course = null;
+          _status = null;
+          _query = '';
+        });
+      }
+    });
     final userId = ref.watch(
       authControllerProvider.select((state) => state.user?.id),
     );
-
     return Scaffold(
-      backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          'Deadline & bài tập',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: textPrimary,
+      backgroundColor: context.page,
+      appBar: context.studyBar(
+        'Deadline & bài tập',
+        actions: [
+          if (userId != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: IconButton.filled(
+                style: IconButton.styleFrom(
+                  backgroundColor: context.coffee,
+                  foregroundColor: context.night
+                      ? context.scheme.onPrimary
+                      : Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                tooltip: 'Tạo bài tập cá nhân',
+                onPressed: () => editAssignment(context, userId),
+                icon: const Icon(Icons.add),
+              ),
+            ),
+        ],
+      ),
+      body: userId == null
+          ? const Center(child: Text('Đăng nhập để xem deadline.'))
+          : SafeArea(child: _buildList(userId)),
+    );
+  }
+
+  Future<void> filters(Map<String, String> names) async {
+    FocusScope.of(context).unfocus();
+    var course = names.containsKey(_course) ? _course : null;
+    var status = _status;
+    final owner = ref.read(authControllerProvider).user?.id;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (ctx, update) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Lọc bài tập', style: heading),
+                sectionTitle('Môn học'),
+                DropdownButton<String>(
+                  isExpanded: true,
+                  value: course ?? '',
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('Tất cả môn học'),
+                    ),
+                    for (final e in names.entries)
+                      DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => update(() => course = v == '' ? null : v),
+                ),
+                sectionTitle('Trạng thái'),
+                DropdownButton<DeadlineStatus>(
+                  isExpanded: true,
+                  value: status,
+                  hint: const Text('Tất cả'),
+                  items: [
+                    const DropdownMenuItem(child: Text('Tất cả')),
+                    for (final v in DeadlineStatus.values)
+                      DropdownMenuItem(value: v, child: Text(v.label)),
+                  ],
+                  onChanged: (v) => update(() => status = v),
+                ),
+                TextButton(
+                  onPressed: () => update(() {
+                    course = null;
+                    status = null;
+                  }),
+                  child: const Text('Đặt lại'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Áp dụng'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-      body: userId == null
-          ? Center(
-              child: Text(
-                'Đăng nhập để xem deadline.',
-                style: TextStyle(fontSize: 14, color: secondaryText),
+    );
+    if (mounted &&
+        ok == true &&
+        owner == ref.read(authControllerProvider).user?.id) {
+      setState(() {
+        _course = course;
+        _status = status;
+      });
+    }
+  }
+
+  Widget weekPanel(List<StudyDeadline> items, DateTime now) {
+    final start = _week.start;
+    final end = _week.sunday;
+    final tasks = items.where((d) => _week.contains(d.dueAt));
+    final done = tasks
+        .where((d) => d.status == DeadlineStatus.submitted)
+        .length;
+    final days = tasks.map((d) => d.dueAt.toLocal().weekday).toSet();
+    final fmt = DateFormat(
+      start.year == now.year && end.year == now.year ? 'dd/MM' : 'dd/MM/yyyy',
+    );
+    Widget day(int i) {
+      final date = DateTime(start.year, start.month, start.day + i);
+      final today = DateUtils.isSameDay(date, now);
+      final color = today
+          ? (context.night ? context.scheme.onPrimary : Colors.white)
+          : null;
+      return Expanded(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 1),
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          decoration: BoxDecoration(
+            color: today ? context.coffee : null,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Column(
+            children: [
+              FittedBox(
+                child: Text(
+                  i == 6 ? 'CN' : 'T${i + 2}',
+                  style: TextStyle(fontSize: 11, color: color ?? context.muted),
+                ),
               ),
-            )
-          : Column(
-              children: [
-                // Filter & Week Control Card
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _DeadlineModeSegmentedBar(
-                          showAll: _showAll,
-                          trackColor: softFill,
-                          activeColor: surface,
-                          borderColor: borderColor,
-                          activeText: textPrimary,
-                          inactiveText: secondaryText,
-                          isDark: isDark,
-                          onSelect: (value) => setState(() => _showAll = value),
-                        ),
-                        if (!_showAll) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            '${DateFormat('dd/MM/yyyy').format(_week.start)} – '
-                            '${DateFormat('dd/MM/yyyy').format(_week.sunday)}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              TextButton.icon(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: primary,
-                                  backgroundColor: softFill,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  shape: const StadiumBorder(),
-                                ),
-                                icon: const Icon(
-                                  Icons.chevron_left_rounded,
-                                  size: 18,
-                                ),
-                                onPressed: () =>
-                                    setState(() => _week = _week.shift(-1)),
-                                label: const Text(
-                                  'Tuần trước',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              TextButton.icon(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: primary,
-                                  backgroundColor: softFill,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  shape: const StadiumBorder(),
-                                ),
-                                iconAlignment: IconAlignment.end,
-                                icon: const Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 18,
-                                ),
-                                onPressed: () =>
-                                    setState(() => _week = _week.shift(1)),
-                                label: const Text(
-                                  'Tuần sau',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _searchCtrl,
-                          style: TextStyle(fontSize: 13.5, color: textPrimary),
-                          decoration: _fieldDecoration(
-                            labelText: 'Tìm theo tên bài',
-                            fillColor: softFill,
-                            borderColor: borderColor,
-                            primary: primary,
-                            secondaryText: secondaryText,
-                            prefixIcon: Icon(
-                              Icons.search_rounded,
-                              size: 19,
-                              color: hintText,
-                            ),
-                            suffixIcon: _query.isEmpty
-                                ? null
-                                : IconButton(
-                                    tooltip: 'Xóa tìm kiếm',
-                                    icon: Icon(
-                                      Icons.close_rounded,
-                                      size: 17,
-                                      color: secondaryText,
-                                    ),
-                                    onPressed: () {
-                                      _searchCtrl.clear();
-                                      setState(() => _query = '');
-                                    },
-                                  ),
-                          ),
-                          onChanged: (value) => setState(() => _query = value),
-                        ),
-                        const SizedBox(height: 10),
-                        InputDecorator(
-                          decoration: _fieldDecoration(
-                            labelText: 'Trạng thái',
-                            fillColor: softFill,
-                            borderColor: borderColor,
-                            primary: primary,
-                            secondaryText: secondaryText,
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<DeadlineStatus>(
-                              isExpanded: true,
-                              isDense: true,
-                              dropdownColor: surface,
-                              iconEnabledColor: primary,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: textPrimary,
-                              ),
-                              value: _status,
-                              hint: Text(
-                                'Tất cả',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: secondaryText,
-                                ),
-                              ),
-                              items: [
-                                DropdownMenuItem(
-                                  child: Text(
-                                    'Tất cả',
-                                    style: TextStyle(color: textPrimary),
-                                  ),
-                                ),
-                                for (final status in DeadlineStatus.values)
-                                  DropdownMenuItem(
-                                    value: status,
-                                    child: Text(
-                                      status.label,
-                                      style: TextStyle(color: textPrimary),
-                                    ),
-                                  ),
-                              ],
-                              onChanged: (value) =>
-                                  setState(() => _status = value),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+              const SizedBox(height: 4),
+              FittedBox(
+                child: Text(
+                  '${date.day}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: color,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
+              ),
+              const SizedBox(height: 5),
+              CircleAvatar(
+                radius: 2.5,
+                backgroundColor: days.contains(i + 1)
+                    ? color ?? context.coffee
+                    : Colors.transparent,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
-                // Deadlines List
-                Expanded(child: _buildList(userId)),
-              ],
-            ),
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.cream,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tuần ${start.month == end.month ? start.day : fmt.format(start)} – ${fmt.format(end)}',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      '${tasks.length - done} bài cần làm · $done bài đã hoàn thành',
+                      style: TextStyle(fontSize: 12, color: context.muted),
+                    ),
+                  ],
+                ),
+              ),
+              for (final step in [-1, 1])
+                IconButton(
+                  tooltip: step < 0 ? 'Tuần trước' : 'Tuần sau',
+                  color: context.coffee,
+                  onPressed: () => setState(() => _week = _week.shift(step)),
+                  icon: Icon(
+                    step < 0 ? Icons.arrow_back : Icons.chevron_right,
+                    size: 20,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(children: List.generate(7, day)),
+        ],
+      ),
     );
   }
 
@@ -322,9 +287,8 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
     return ref
         .watch(provider)
         .when(
-          loading: () => Center(
-            child: CircularProgressIndicator(color: primary),
-          ),
+          loading: () =>
+              Center(child: CircularProgressIndicator(color: primary)),
           error: (_, _) => errorView(),
           data: (result) => result.match(
             (_) => errorView(),
@@ -340,12 +304,93 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
       now: now,
       week: _showAll ? null : _week,
       query: _query,
+      courseId: _course,
       status: _status,
     );
+    final names = {
+      for (final d in deadlines)
+        if (d.courseId != null) d.courseId!: d.courseName,
+    };
+    final groups = <String, List<StudyDeadline>>{
+      for (final key in ['Quá hạn', 'Hôm nay', 'Sắp tới', 'Đã hoàn thành'])
+        key: [],
+    };
+    for (final d in visible) {
+      final group = switch (d.statusAt(now)) {
+        DeadlineStatus.submitted => 'Đã hoàn thành',
+        DeadlineStatus.overdue => 'Quá hạn',
+        _ =>
+          DateUtils.isSameDay(d.dueAt.toLocal(), now) ? 'Hôm nay' : 'Sắp tới',
+      };
+      groups[group]!.add(d);
+    }
+    final children = <Widget>[
+      _DeadlineModeSegmentedBar(
+        showAll: _showAll,
+        trackColor: context.track,
+        activeColor: context.scheme.surface,
+        borderColor: context.track,
+        activeText: context.coffee,
+        inactiveText: context.muted,
+        isDark: context.night,
+        onSelect: (v) => setState(() => _showAll = v),
+      ),
+      if (!_showAll) weekPanel(deadlines, now),
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _searchCtrl,
+              onChanged: (q) => setState(() => _query = q),
+              decoration: InputDecoration(
+                hintText: 'Tìm bài tập hoặc môn học',
+                hintStyle: TextStyle(fontSize: 13, color: context.muted),
+                filled: true,
+                fillColor: context.scheme.surface,
+                prefixIcon: const Icon(Icons.search, size: 20),
+                isDense: true,
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: context.track),
+                ),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Xóa tìm kiếm',
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _query = '');
+                        },
+                        icon: const Icon(Icons.close),
+                      ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          IconButton.outlined(
+            style: IconButton.styleFrom(
+              backgroundColor: context.scheme.surface,
+              side: BorderSide(color: context.track),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              minimumSize: const Size.square(46),
+            ),
+            tooltip: 'Lọc bài tập',
+            onPressed: () => filters(names),
+            icon: Badge(
+              isLabelVisible: _course != null || _status != null,
+              child: Icon(Icons.tune, color: context.coffee, size: 20),
+            ),
+          ),
+        ],
+      ),
+    ];
     if (visible.isEmpty) {
       final (title, subtitle) = switch ((
         deadlines.isEmpty,
-        _query.trim().isNotEmpty || _status != null,
+        _course != null || _query.trim().isNotEmpty || _status != null,
       )) {
         (true, _) => (
           'Chưa có deadline',
@@ -360,26 +405,45 @@ class _StudyDeadlinesScreenState extends ConsumerState<StudyDeadlinesScreen> {
           'Chọn tuần khác hoặc xem tất cả deadline.',
         ),
       };
-      return SingleChildScrollView(
-        child: EmptyStateView(
+      children.add(
+        EmptyStateView(
           icon: Icons.assignment_outlined,
           title: title,
           subtitle: subtitle,
         ),
       );
     }
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        4,
-        16,
-        24 + MediaQuery.paddingOf(context).bottom,
-      ),
-      itemCount: visible.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, index) =>
-          StudyDeadlineTile(userId: userId, deadline: visible[index], now: now),
-    );
+    for (final e in groups.entries) {
+      if (e.value.isEmpty) continue;
+      if (e.key == 'Đã hoàn thành') {
+        final open = expanded || _status == DeadlineStatus.submitted;
+        children.add(
+          TextButton(
+            onPressed: _status == DeadlineStatus.submitted
+                ? null
+                : () => setState(() => expanded = !expanded),
+            child: Row(
+              children: [
+                Expanded(child: Text('Đã hoàn thành (${e.value.length})')),
+                Icon(open ? Icons.expand_less : Icons.expand_more),
+              ],
+            ),
+          ),
+        );
+        if (!open) continue;
+      } else {
+        children.add(sectionTitle(e.key));
+      }
+      for (final d in e.value) {
+        children.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: StudyDeadlineTile(userId: userId, deadline: d, now: now),
+          ),
+        );
+      }
+    }
+    return ListView(padding: const EdgeInsets.all(16), children: children);
   }
 }
 
@@ -406,16 +470,13 @@ class _DeadlineModeSegmentedBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      (false, 'Theo tuần'),
-      (true, 'Tất cả deadline'),
-    ];
+    const items = [(false, 'Theo tuần'), (true, 'Tất cả')];
 
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: trackColor,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: borderColor, width: 0.8),
       ),
       child: Row(
@@ -435,12 +496,13 @@ class _DeadlineModeSegmentedBar extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
                     color: active ? activeColor : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(12),
                     boxShadow: active
                         ? [
                             BoxShadow(
-                              color: Colors.black
-                                  .withValues(alpha: isDark ? 0.28 : 0.07),
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.28 : 0.07,
+                              ),
                               blurRadius: 6,
                               offset: const Offset(0, 1),
                             ),

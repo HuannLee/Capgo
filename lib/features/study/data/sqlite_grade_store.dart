@@ -20,7 +20,25 @@ class SqliteGradeStore {
           score: (data[component.name]['score'] as num?)?.toDouble(),
           weight: (data[component.name]['weight'] as num).toDouble(),
         ),
-    });
+    }, included: data['included'] as bool? ?? true);
+  }
+
+  Future<GradeScale> scale(String userId) async {
+    final rows = await (await _database.database).query(
+      _targets,
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
+    final raw = rows.firstOrNull?['grade_scale'] as String?;
+    if (raw == null) return const GradeScale();
+    final data = jsonDecode(raw) as List;
+    return GradeScale(
+      thresholds: (data[0] as List)
+          .cast<num>()
+          .map((v) => v.toDouble())
+          .toList(),
+      points: (data[1] as List).cast<num>().map((v) => v.toDouble()).toList(),
+    )..validate();
   }
 
   Future<void> save({
@@ -34,6 +52,7 @@ class SqliteGradeStore {
       'courses_local',
       {
         'grade_components': jsonEncode({
+          'included': grades.included,
           for (final entry in grades.entries.entries)
             entry.key.name: {
               'score': entry.value.score,
@@ -61,10 +80,17 @@ class SqliteGradeStore {
     return rows.isEmpty ? 3.30 : (rows.single['target'] as num).toDouble();
   }
 
-  Future<void> saveTarget(String userId, double target) async {
+  Future<void> saveTarget(
+    String userId,
+    double target, {
+    GradeScale? rules,
+  }) async {
     validateGpaTarget(target);
     final db = await _database.database;
+    final active = rules ?? await scale(userId);
+    active.validate();
     await db.insert(_targets, {
+      'grade_scale': jsonEncode([active.thresholds, active.points]),
       'user_id': userId,
       'target': target,
     }, conflictAlgorithm: ConflictAlgorithm.replace);

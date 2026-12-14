@@ -1,3 +1,4 @@
+import '../../../documents/library_screen.dart' show courseLibraryRevision;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart' show Either;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -14,6 +15,9 @@ import '../../domain/study_course.dart';
 import '../../domain/study_deadline.dart';
 import '../study_file_actions.dart';
 
+final studyCourseStoreProvider = Provider(
+  (ref) => SqliteStudyCourseRepository(sl()),
+);
 final _deadlineFileStoreProvider = Provider((_) => DeadlineFileStore());
 
 final studyFileActionsProvider = Provider(
@@ -49,6 +53,8 @@ final studyDeadlineDetailProvider = FutureProvider.autoDispose
 
 final studyCoursesProvider = FutureProvider.autoDispose
     .family<List<StudyCourse>, String>((ref, userId) async {
+      ref.watch(courseLibraryRevision(userId));
+      final store = ref.watch(studyCourseStoreProvider);
       await ref.watch(_studyCatalogueProvider(userId).future);
-      return SqliteStudyCourseRepository(sl()).listCurrent(userId);
+      return store.listCurrent(userId);
     });

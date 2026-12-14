@@ -1,9 +1,9 @@
+import 'academic_ui.dart';
+import '../providers/study_deadline_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/constants/app_colors.dart';
 import '../../../../core/di/injection_container.dart';
-import '../../../../core/widgets/paper_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/entities/course.dart';
 import '../../domain/entities/semester.dart';
@@ -15,7 +15,7 @@ import '../screens/weekly_timetable_screen.dart';
 import 'course_session_details.dart';
 import 'course_session_dialog.dart';
 
-class SemesterCourses extends StatefulWidget {
+class SemesterCourses extends ConsumerStatefulWidget {
   const SemesterCourses({
     super.key,
     required this.userId,
@@ -28,10 +28,10 @@ class SemesterCourses extends StatefulWidget {
   final Widget header;
 
   @override
-  State<SemesterCourses> createState() => _SemesterCoursesState();
+  ConsumerState<SemesterCourses> createState() => _SemesterCoursesState();
 }
 
-class _SemesterCoursesState extends State<SemesterCourses> {
+class _SemesterCoursesState extends ConsumerState<SemesterCourses> {
   late Future<List<Course>> _courses = _load();
 
   Future<List<Course>> _load() => sl<GetCoursesUseCase>()(
@@ -40,6 +40,7 @@ class _SemesterCoursesState extends State<SemesterCourses> {
   );
 
   void _reload() {
+    ref.invalidate(studyCoursesProvider(widget.userId));
     final courses = _load();
     setState(() {
       _courses = courses;
@@ -69,46 +70,40 @@ class _SemesterCoursesState extends State<SemesterCourses> {
     if (mounted && saved == true) _reload();
   }
 
+  bool expanded = false;
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SafeArea(
       top: false,
       child: FutureBuilder<List<Course>>(
         future: _courses,
         builder: (context, snapshot) {
           final courses = snapshot.data;
+          final scrollSummary = MediaQuery.textScalerOf(context).scale(14) > 18;
           final header = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
             children: [
               widget.header,
               if (courses != null) ...[
-                _summary(context, courses),
+                if (!scrollSummary) _summary(context, courses),
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Danh sách môn',
-                        style: _heading(
-                          context,
-                        )?.copyWith(fontWeight: FontWeight.w700),
+                    if (!scrollSummary)
+                      Expanded(
+                        child: Text(
+                          'Môn học (${courses.length})',
+                          style: _heading(
+                            context,
+                          )?.copyWith(fontWeight: FontWeight.w700),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          backgroundColor: theme.brightness == Brightness.light
-                              ? AppColors.primaryPressed
-                              : null,
-                          foregroundColor: theme.brightness == Brightness.light
-                              ? AppColors.bgWhite
-                              : null,
+                    if (!scrollSummary) const SizedBox(width: 8),
+                    Expanded(
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: context.coffee,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
                         ),
                         onPressed: _openForm,
                         icon: const Icon(Icons.add, size: 18),
@@ -144,6 +139,10 @@ class _SemesterCoursesState extends State<SemesterCourses> {
                       child: CustomScrollView(
                         slivers: [
                           if (scrollAll) SliverToBoxAdapter(child: header),
+                          if (scrollSummary && courses != null)
+                            SliverToBoxAdapter(
+                              child: _summary(context, courses),
+                            ),
                           const SliverToBoxAdapter(child: SizedBox(height: 12)),
                           if (courses != null)
                             if (courses.isEmpty)
@@ -157,12 +156,26 @@ class _SemesterCoursesState extends State<SemesterCourses> {
                               )
                             else
                               SliverList.separated(
-                                itemCount: courses.length,
+                                itemCount: expanded || courses.length <= 3
+                                    ? courses.length
+                                    : 3,
                                 separatorBuilder: (_, _) =>
                                     const SizedBox(height: 12),
                                 itemBuilder: (context, index) =>
                                     _courseCard(context, courses[index]),
                               ),
+                          if (courses != null && courses.length > 3)
+                            SliverToBoxAdapter(
+                              child: TextButton(
+                                onPressed: () =>
+                                    setState(() => expanded = !expanded),
+                                child: Text(
+                                  expanded
+                                      ? 'Thu gọn'
+                                      : 'Xem thêm ${courses.length - 3} môn',
+                                ),
+                              ),
+                            ),
                           if (inlineLinks && courses != null)
                             SliverToBoxAdapter(child: _links(courses)),
                         ],
@@ -189,52 +202,30 @@ class _SemesterCoursesState extends State<SemesterCourses> {
   Widget _summary(BuildContext context, List<Course> courses) {
     final planned = courses.fold<int>(0, (sum, c) => sum + c.credits);
     final earned = summarizeGrades(courses).earnedCredits;
-    final theme = Theme.of(context);
-    Widget metric(String label, String value) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 4,
-        children: [
-          Text(
-            value,
-            style: _heading(context)?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-    return PaperCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
+    return Column(
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              metric('Tín chỉ dự kiến', '$planned tín chỉ'),
-              metric('Tín chỉ đã tích lũy', earned?.toString() ?? '—'),
+              academicMetric(context, 'Tín chỉ đăng ký', '$planned tín chỉ'),
+              const SizedBox(width: 10),
+              academicMetric(
+                context,
+                'Tín chỉ đã đạt',
+                earned?.toString() ?? '—',
+              ),
             ],
           ),
-          if (earned == null)
-            Text('Chờ xác nhận ngưỡng đạt', style: theme.textTheme.bodySmall),
-        ],
-      ),
+        ),
+        if (earned == null) const Text('Chờ xác nhận ngưỡng đạt'),
+      ],
     );
   }
 
   Widget _links(List<Course> courses) {
     final buttons = [
-      TextButton.icon(
+      OutlinedButton.icon(
         onPressed: () => Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => WeeklyTimetableScreen(
@@ -247,7 +238,7 @@ class _SemesterCoursesState extends State<SemesterCourses> {
         icon: const Icon(Icons.calendar_view_week_outlined),
         label: const Text('Xem thời khóa biểu', textAlign: TextAlign.center),
       ),
-      TextButton.icon(
+      OutlinedButton.icon(
         onPressed: () => Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => SemesterExamsScreen(
@@ -261,40 +252,70 @@ class _SemesterCoursesState extends State<SemesterCourses> {
         label: const Text('Lịch thi', textAlign: TextAlign.center),
       ),
     ];
-    return Row(
-      children: [for (final button in buttons) Expanded(child: button)],
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        spacing: 8,
+        children: [for (final button in buttons) Expanded(child: button)],
+      ),
     );
   }
 
   Widget _courseCard(BuildContext context, Course course) {
     final theme = Theme.of(context);
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          course.name,
+          style: _heading(context)?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        Text(
+          '${course.code} · ${course.credits} tín chỉ',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+    final session = course.session;
+    final action = session == null
+        ? FilledButton.tonalIcon(
+            style: FilledButton.styleFrom(
+              backgroundColor: context.cream,
+              foregroundColor: context.coffee,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            icon: const Icon(Icons.edit_calendar_outlined, size: 16),
+            onPressed: () => _openSession(course),
+            label: const Text('Xếp lớp'),
+          )
+        : Tooltip(
+            message: 'Xếp lớp',
+            child: DefaultTextStyle.merge(
+              style: TextStyle(fontSize: 12, color: context.coffee),
+              child: CourseSessionDetails(session: session, showWeekday: true),
+            ),
+          );
     return PaperCard(
       key: ValueKey(course.id),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 4,
-        children: [
-          Text(
-            course.name,
-            style: _heading(context)?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          Text(
-            '${course.code} · ${course.credits} tín chỉ',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          if (course.session case final session?)
-            CourseSessionDetails(session: session, showWeekday: true),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              icon: const Icon(Icons.edit_calendar_outlined, size: 18),
-              onPressed: () => _openSession(course),
-              label: const Text('Xếp lớp'),
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.all(14),
+      onTap: () => _openSession(course),
+      child: LayoutBuilder(
+        builder: (ctx, c) =>
+            c.maxWidth < MediaQuery.textScalerOf(ctx).scale(280)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [info, action],
+              )
+            : Row(
+                spacing: 8,
+                children: [
+                  Expanded(flex: 3, child: info),
+                  Flexible(flex: 2, child: action),
+                ],
+              ),
       ),
     );
   }

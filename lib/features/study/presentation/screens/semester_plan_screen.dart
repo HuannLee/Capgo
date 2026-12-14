@@ -1,3 +1,6 @@
+import '../widgets/academic_ui.dart';
+import '../../domain/repositories/semester_repository.dart';
+import '../providers/study_deadline_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,32 +17,17 @@ class SemesterPlanScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     final userId = ref.watch(
       authControllerProvider.select((state) => state.user?.id),
     );
 
     return Scaffold(
-      backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          'Kế hoạch học kỳ',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: textPrimary,
-          ),
-        ),
-      ),
+      backgroundColor: context.page,
+      appBar: context.studyBar('Kế hoạch học kỳ'),
       body: userId == null
           ? Center(
               child: Text(
@@ -52,22 +40,23 @@ class SemesterPlanScreen extends ConsumerWidget {
   }
 }
 
-class _SemesterList extends StatefulWidget {
+class _SemesterList extends ConsumerStatefulWidget {
   const _SemesterList({super.key, required this.userId});
 
   final String userId;
 
   @override
-  State<_SemesterList> createState() => _SemesterListState();
+  ConsumerState<_SemesterList> createState() => _SemesterListState();
 }
 
-class _SemesterListState extends State<_SemesterList> {
+class _SemesterListState extends ConsumerState<_SemesterList> {
   late Future<List<Semester>> _semesters = _load();
   String? _selectedSemesterId;
 
   Future<List<Semester>> _load() => sl<GetSemestersUseCase>()(widget.userId);
 
   void _reload() {
+    ref.invalidate(studyCoursesProvider(widget.userId));
     final semesters = _load();
     setState(() {
       _semesters = semesters;
@@ -87,15 +76,18 @@ class _SemesterListState extends State<_SemesterList> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final softFill = isDark
+        ? AppColors.darkSurfaceElevated
+        : const Color(0xFFF2EAE0);
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
     final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
     final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return FutureBuilder<List<Semester>>(
       future: _semesters,
@@ -204,22 +196,19 @@ class _SemesterListState extends State<_SemesterList> {
         }
         final selected = semesters.firstWhere(
           (semester) => semester.id == _selectedSemesterId,
-          orElse: () => semesters.first,
+          orElse: () =>
+              semesters.where((s) => s.isCurrent).firstOrNull ??
+              semesters.first,
         );
-        final compactAction =
-            MediaQuery.textScalerOf(context).scale(14) > 18 &&
-            MediaQuery.sizeOf(context).width < 400;
-
         return SemesterCourses(
           key: ValueKey(selected.id),
           userId: widget.userId,
           semester: selected,
           header: Container(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
-              color: surface,
+              color: context.cream,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: borderColor),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -229,87 +218,86 @@ class _SemesterListState extends State<_SemesterList> {
                     Expanded(
                       child: Text(
                         'Học kỳ đang chọn',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: secondaryText,
-                        ),
+                        style: TextStyle(fontSize: 12, color: context.muted),
                       ),
                     ),
-                    Flexible(
-                      child: compactAction
-                          ? IconButton(
-                              tooltip: 'Tạo học kỳ',
-                              onPressed: _openForm,
-                              icon: Icon(Icons.add_rounded, color: primary),
-                            )
-                          : TextButton.icon(
-                              onPressed: _openForm,
-                              style: TextButton.styleFrom(
-                                foregroundColor: primary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              icon: const Icon(Icons.add_rounded, size: 17),
-                              label: const Text(
-                                'Tạo học kỳ',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
+                    IconButton(
+                      tooltip: 'Tạo học kỳ',
+                      onPressed: _openForm,
+                      icon: Icon(
+                        Icons.add_circle_outline,
+                        color: context.coffee,
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: softFill,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor, width: 0.9),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      itemHeight: null,
-                      dropdownColor: surface,
-                      iconEnabledColor: primary,
-                      value: selected.id,
-                      selectedItemBuilder: (context) => [
-                        for (final semester in semesters)
-                          Tooltip(
-                            message: semester.name,
-                            child: _SemesterLabel(
-                              semester: semester,
-                              maxLines:
-                                  MediaQuery.textScalerOf(context).scale(16) >
-                                      20
-                                  ? 1
-                                  : 2,
-                            ),
+                DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    itemHeight: null,
+                    dropdownColor: surface,
+                    iconEnabledColor: primary,
+                    value: selected.id,
+                    selectedItemBuilder: (context) => [
+                      for (final semester in semesters)
+                        Tooltip(
+                          message: semester.name,
+                          child: _SemesterLabel(
+                            semester: semester,
+                            maxLines:
+                                MediaQuery.textScalerOf(context).scale(16) > 20
+                                ? 1
+                                : 2,
                           ),
-                      ],
-                      items: [
-                        for (final semester in semesters)
-                          DropdownMenuItem(
-                            value: semester.id,
-                            child: _SemesterLabel(semester: semester),
-                          ),
-                      ],
-                      onChanged: (id) =>
-                          setState(() => _selectedSemesterId = id),
-                    ),
+                        ),
+                    ],
+                    items: [
+                      for (final semester in semesters)
+                        DropdownMenuItem(
+                          value: semester.id,
+                          child: _SemesterLabel(semester: semester),
+                        ),
+                    ],
+                    onChanged: (id) => setState(() => _selectedSemesterId = id),
                   ),
                 ),
+                if (selected.isCurrent)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      '✓  Kỳ hiện tại',
+                      style: strong.copyWith(color: context.sage),
+                    ),
+                  )
+                else
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: selected.isCurrent
+                          ? null
+                          : () async {
+                              try {
+                                await sl<SemesterRepository>().setCurrent(
+                                  widget.userId,
+                                  selected.id,
+                                );
+                                if (mounted) _reload();
+                              } catch (_) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Không thể đổi học kỳ. Vui lòng thử lại.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                      icon: const Icon(Icons.star_outline, size: 18),
+                      label: const Text('Đặt làm học kỳ hiện tại'),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -328,10 +316,12 @@ class _SemesterLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -346,7 +336,7 @@ class _SemesterLabel extends StatelessWidget {
                 ? TextOverflow.clip
                 : TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: maxLines == null ? 15 : 21,
               fontWeight: FontWeight.w700,
               color: textPrimary,
             ),
@@ -451,15 +441,18 @@ class _CreateSemesterDialogState extends ConsumerState<_CreateSemesterDialog> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final softFill = isDark
+        ? AppColors.darkSurfaceElevated
+        : const Color(0xFFF2EAE0);
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
     final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
     final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     final userId = ref.watch(
       authControllerProvider.select((state) => state.user?.id),

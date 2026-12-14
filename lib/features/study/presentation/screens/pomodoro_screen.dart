@@ -1,3 +1,6 @@
+import '../widgets/study_ui.dart';
+import '../widgets/practice_widgets.dart';
+import '../providers/practice_providers.dart';
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -6,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/constants/app_colors.dart';
 import '../../domain/pomodoro.dart';
 import '../providers/self_study_providers.dart';
 
@@ -16,10 +18,12 @@ class PomodoroScreen extends ConsumerStatefulWidget {
     required this.userId,
     this.clock,
     this.goalTitle,
+    this.courseId,
+    this.taskId,
   });
   final String userId;
   final DateTime Function()? clock;
-  final String? goalTitle;
+  final String? goalTitle, courseId, taskId;
 
   @override
   ConsumerState<PomodoroScreen> createState() => _PomodoroScreenState();
@@ -27,6 +31,7 @@ class PomodoroScreen extends ConsumerStatefulWidget {
 
 class _PomodoroScreenState extends ConsumerState<PomodoroScreen>
     with WidgetsBindingObserver {
+  late String? _course = widget.courseId;
   static const _policy = MethodChannel('capgo/pomodoro_policy');
   static const _labels = {
     PomodoroMode.focus: 'Tập trung',
@@ -150,7 +155,17 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen>
 
   void _record(FocusSession? session) {
     if (session == null) return;
-    _pending = session;
+    _pending = FocusSession(
+      session.id,
+      session.intervals,
+      courseId: _course,
+      courseName: ref
+          .read(courseChoicesProvider(widget.userId))
+          .valueOrNull?[_course],
+      taskId: widget.taskId,
+      taskTitle: widget.goalTitle,
+      completed: session.completed,
+    );
     unawaited(_save());
   }
 
@@ -200,23 +215,6 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final successColor = isDark ? const Color(0xFFAEC493) : AppColors.success;
-    final dividerColor = textPrimary.withValues(alpha: 0.08);
-
     final seconds = _finished
         ? 0
         : (_timer.remaining.inMilliseconds / 1000).ceil();
@@ -224,8 +222,22 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen>
         '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
     final locked = _pending != null;
     final isFocusMode = _timer.mode == PomodoroMode.focus;
-    final ringColor = isFocusMode ? primary : successColor;
-
+    final today = (widget.clock ?? DateTime.now)();
+    final completed = ref
+        .watch(focusSessionsProvider(widget.userId))
+        .valueOrNull
+        ?.where(
+          (s) =>
+              s.completed == true &&
+              s.intervals.isNotEmpty &&
+              DateUtils.isSameDay(s.intervals.last.end.toLocal(), today),
+        )
+        .length;
+    final progress = (1 - seconds / _timer.mode.duration.inSeconds).clamp(
+      0.0,
+      1.0,
+    );
+    final active = _timer.active;
     return PopScope(
       canPop: !_timer.active && !_saving,
       onPopInvokedWithResult: (popped, _) {
@@ -238,57 +250,123 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: canvas,
-        appBar: AppBar(
-          backgroundColor: canvas,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          title: Text(
-            'Pomodoro',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: textPrimary,
-            ),
-          ),
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-          children: [
-            if (widget.goalTitle case final title?)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: softFill,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.flag_outlined,
-                          size: 14,
-                          color: primary,
+        backgroundColor: context.page,
+        appBar: context.studyBar('Phiên tập trung'),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            children: [
+              IgnorePointer(
+                ignoring: active || locked,
+                child: AcademicTabs(
+                  _labels.values.toList(),
+                  _timer.mode.index,
+                  (i) => setState(() {
+                    _timer.select(PomodoroMode.values[i]);
+                    _finished = false;
+                  }),
+                ),
+              ),
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height < 650 ? 8 : 20,
+              ),
+              Center(
+                child: TextButton(
+                  onPressed: active || locked
+                      ? null
+                      : () => showModalBottomSheet<void>(
+                          context: context,
+                          showDragHandle: true,
+                          builder: (sheet) => SafeArea(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: CoursePicker(widget.userId, _course, (v) {
+                                setState(() => _course = v);
+                                Navigator.pop(sheet);
+                              }),
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: textPrimary,
+                  child: Text(
+                    (ref
+                                .watch(courseChoicesProvider(widget.userId))
+                                .valueOrNull?[_course] ??
+                            (_course == null ? 'Chọn môn học' : 'Môn đã lưu'))
+                        .toUpperCase(),
+                    textAlign: TextAlign.center,
+                    style: strong.copyWith(color: context.coffee, fontSize: 12),
+                  ),
+                ),
+              ),
+              Text(
+                isFocusMode
+                    ? widget.goalTitle ?? 'Phiên tự học'
+                    : 'Nghỉ ${_timer.mode.minutes} phút',
+                style: heading.copyWith(fontSize: 24),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height < 650 ? 8 : 26,
+              ),
+              Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: (MediaQuery.sizeOf(context).height * 0.43 - 68)
+                        .clamp(156.0, 256.0),
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Positioned.fill(
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(end: progress),
+                              duration: Duration(
+                                milliseconds: _timer.running ? 650 : 0,
+                              ),
+                              builder: (_, v, _) => CircularProgressIndicator(
+                                value: v,
+                                strokeCap: StrokeCap.round,
+                                strokeWidth: 12,
+                                color: isFocusMode
+                                    ? context.olive
+                                    : context.coffee,
+                                backgroundColor: context.line,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Column(
+                              children: [
+                                Text(
+                                  time,
+                                  style: heading.copyWith(
+                                    fontSize: 56,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  _finished
+                                      ? 'Đã kết thúc'
+                                      : active && !_timer.running
+                                      ? 'Đang tạm dừng'
+                                      : isFocusMode && completed != null
+                                      ? 'Phiên ${completed + 1}'
+                                      : _timer.running
+                                      ? 'Đang chạy'
+                                      : 'Sẵn sàng',
+                                  style: TextStyle(color: context.muted),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -297,407 +375,109 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen>
                   ),
                 ),
               ),
-
-            // Mode Segmented Control
-            _PomodoroModeSegmentedBar(
-              currentMode: _timer.mode,
-              labels: _labels,
-              enabled: !_timer.active && !locked,
-              trackColor: softFill,
-              activeColor: surface,
-              borderColor: borderColor,
-              activeText: textPrimary,
-              inactiveText: secondaryText,
-              isDark: isDark,
-              onSelect: (mode) => setState(() {
-                _timer.select(mode);
-                _finished = false;
-              }),
-            ),
-
-            const SizedBox(height: 18),
-
-            // Timer Hero Card
-            Container(
-              padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
-              decoration: BoxDecoration(
-                color: warmFill,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: borderColor),
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height < 650 ? 8 : 36,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              Row(
+                spacing: 10,
                 children: [
-                  Center(
-                    child: SizedBox.square(
-                      dimension: 220,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CircularProgressIndicator(
-                            value: seconds / _timer.mode.duration.inSeconds,
-                            strokeWidth: 9,
-                            strokeCap: StrokeCap.round,
-                            color: ringColor,
-                            backgroundColor: surface.withValues(
-                              alpha: isDark ? 0.5 : 0.75,
-                            ),
-                          ),
-                          Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  time,
-                                  style: TextStyle(
-                                    fontSize: 44,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -1.0,
-                                    color: textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _timer.running
-                                      ? 'Đang chạy'
-                                      : _timer.active
-                                      ? 'Đang tạm dừng'
-                                      : 'Sẵn sàng',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: secondaryText,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: primaryOnFill,
-                      minimumSize: const Size.fromHeight(48),
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: locked
-                        ? null
-                        : () => _act(() {
-                            if (_timer.running) return _timer.pause();
-                            if (_timer.active) {
-                              _timer.resume();
-                            } else {
-                              _timer.start();
-                            }
-                            return null;
-                          }),
-                    child: Text(
-                      _timer.running
-                          ? 'Tạm dừng'
-                          : _timer.active
-                          ? 'Tiếp tục'
-                          : 'Bắt đầu',
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (_timer.active) ...[
-                    const SizedBox(height: 10),
-                    OutlinedButton(
-                      onPressed: () => _act(_timer.finish),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: textPrimary,
-                        backgroundColor: surface,
-                        side: BorderSide(color: borderColor),
-                        minimumSize: const Size.fromHeight(44),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: const Text(
-                        'Kết thúc',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            // Session Settings Header
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
-              child: Text(
-                'Cài đặt phiên',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: textPrimary,
-                ),
-              ),
-            ),
-
-            // Session Settings Card
-            Material(
-              color: surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: borderColor),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 4,
-                    ),
-                    secondary: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: softFill,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.water_drop_outlined,
-                        size: 19,
-                        color: primary,
-                      ),
-                    ),
-                    title: Text(
-                      'Tiếng mưa',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary,
-                      ),
-                    ),
-                    value: _rain,
-                    activeThumbColor: primary,
-                    onChanged: (value) {
-                      setState(() => _rain = value);
-                      _syncEffects();
-                    },
-                  ),
-                  if (_android) ...[
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      indent: 62,
-                      endIndent: 14,
-                      color: dividerColor,
-                    ),
-                    SwitchListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 4,
-                      ),
-                      secondary: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: softFill,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.do_not_disturb_on_outlined,
-                          size: 19,
-                          color: primary,
-                        ),
-                      ),
-                      title: Text(
-                        'Không làm phiền',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        _hasAccess
-                            ? 'Hạn chế thông báo khi tập trung'
-                            : 'Cần cấp quyền Không làm phiền trong cài đặt Android',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: secondaryText,
-                        ),
-                      ),
-                      value: _quiet && _hasAccess,
-                      activeThumbColor: primary,
-                      onChanged: !_hasAccess
+                  Expanded(
+                    child: FilledButton(
+                      style: context.mainStyle,
+                      onPressed: locked
                           ? null
-                          : (value) {
-                              setState(() => _quiet = value);
-                              _syncEffects();
-                            },
+                          : () => _act(() {
+                              if (_timer.running) return _timer.pause();
+                              if (_timer.active) {
+                                _timer.resume();
+                              } else {
+                                _timer.start();
+                              }
+                              return null;
+                            }),
+                      child: Text(
+                        _timer.running
+                            ? 'Tạm dừng'
+                            : _timer.active
+                            ? 'Tiếp tục'
+                            : 'Bắt đầu',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                    if (!_hasAccess)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                        child: TextButton(
-                          onPressed: _openPolicySettings,
-                          style: TextButton.styleFrom(
-                            foregroundColor: primary,
-                          ),
-                          child: const Text(
-                            'Mở cài đặt Không làm phiền',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (active)
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: context.paper,
+                          foregroundColor: context.coffee,
+                          side: BorderSide(color: context.line),
+                          minimumSize: const Size(0, 52),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
+                        onPressed: () => _act(_timer.finish),
+                        child: const Text('Kết thúc'),
                       ),
-                  ],
+                    ),
                 ],
               ),
-            ),
-
-            if (_saving) ...[
-              const SizedBox(height: 14),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  color: primary,
-                  backgroundColor: softFill,
-                ),
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height < 650 ? 8 : 20,
               ),
-            ],
-
-            if (_error case final error?) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.danger.withValues(
-                    alpha: isDark ? 0.2 : 0.1,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.danger.withValues(alpha: 0.45),
-                  ),
-                ),
-                child: Text(
-                  error,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.danger,
-                  ),
-                ),
-              ),
-            ],
-
-            if (locked && !_saving) ...[
-              const SizedBox(height: 8),
-              Center(
-                child: TextButton(
-                  onPressed: _save,
-                  style: TextButton.styleFrom(foregroundColor: primary),
-                  child: const Text(
-                    'Thử lưu lại',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PomodoroModeSegmentedBar extends StatelessWidget {
-  final PomodoroMode currentMode;
-  final Map<PomodoroMode, String> labels;
-  final bool enabled;
-  final Color trackColor;
-  final Color activeColor;
-  final Color borderColor;
-  final Color activeText;
-  final Color inactiveText;
-  final bool isDark;
-  final ValueChanged<PomodoroMode> onSelect;
-
-  const _PomodoroModeSegmentedBar({
-    required this.currentMode,
-    required this.labels,
-    required this.enabled,
-    required this.trackColor,
-    required this.activeColor,
-    required this.borderColor,
-    required this.activeText,
-    required this.inactiveText,
-    required this.isDark,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: enabled ? 1.0 : 0.65,
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: trackColor,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: borderColor, width: 0.8),
-        ),
-        child: Row(
-          children: PomodoroMode.values.map((mode) {
-            final active = currentMode == mode;
-            return Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: enabled ? () => onSelect(mode) : null,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(
-                    color: active ? activeColor : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: active
-                        ? [
-                            BoxShadow(
-                              color: Colors.black
-                                  .withValues(alpha: isDark ? 0.28 : 0.07),
-                              blurRadius: 6,
-                              offset: const Offset(0, 1),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    labels[mode]!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                      color: active ? activeText : inactiveText,
+              StudyBox(
+                Column(
+                  children: [
+                    SwitchListTile(
+                      inactiveThumbColor: context.paper,
+                      inactiveTrackColor: context.line,
+                      trackOutlineColor: const WidgetStatePropertyAll(
+                        Colors.transparent,
+                      ),
+                      activeThumbColor: context.paper,
+                      activeTrackColor: context.olive,
+                      title: const Text('Âm thanh mưa nhẹ', style: strong),
+                      value: _rain,
+                      onChanged: (value) {
+                        setState(() => _rain = value);
+                        _syncEffects();
+                      },
                     ),
-                  ),
+                    if (_android) ...[
+                      SwitchListTile(
+                        inactiveThumbColor: context.paper,
+                        inactiveTrackColor: context.line,
+                        trackOutlineColor: const WidgetStatePropertyAll(
+                          Colors.transparent,
+                        ),
+                        activeThumbColor: context.paper,
+                        activeTrackColor: context.olive,
+                        title: const Text('Không làm phiền', style: strong),
+                        value: _quiet && _hasAccess,
+                        onChanged: !_hasAccess
+                            ? null
+                            : (value) {
+                                setState(() => _quiet = value);
+                                _syncEffects();
+                              },
+                      ),
+                      if (!_hasAccess)
+                        TextButton(
+                          onPressed: _openPolicySettings,
+                          child: const Text('Mở cài đặt Không làm phiền'),
+                        ),
+                    ],
+                  ],
                 ),
+                padding: 4,
               ),
-            );
-          }).toList(),
+              if (_error != null)
+                Text(_error!, style: TextStyle(color: context.urgent)),
+              if (locked && !_saving)
+                TextButton(onPressed: _save, child: const Text('Thử lưu lại')),
+            ],
+          ),
         ),
       ),
     );

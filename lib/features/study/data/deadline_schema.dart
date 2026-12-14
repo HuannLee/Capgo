@@ -7,6 +7,7 @@ Future<void> ensureDeadlineSchema(Database db) async {
       'completion_percent': 'INTEGER',
       'syllabus_info': 'TEXT',
       'meet_url': 'TEXT',
+      'personal_meet_url': 'TEXT',
     },
     'deadlines_local': {
       'course_id': 'TEXT',
@@ -17,6 +18,7 @@ Future<void> ensureDeadlineSchema(Database db) async {
       'submission_file_path': 'TEXT',
       'submission_file_url': 'TEXT',
       'submitted_at': 'TEXT',
+      'origin': "TEXT NOT NULL DEFAULT 'unknown'",
     },
     'documents_local': {
       'course_id': 'TEXT',
@@ -35,4 +37,17 @@ Future<void> ensureDeadlineSchema(Database db) async {
       }
     }
   }
+  // Ambiguous legacy choices require an explicit selection.
+  await db.execute(
+    '''UPDATE semesters_local SET is_current=0 WHERE user_id IN
+    (SELECT user_id FROM semesters_local WHERE is_current=1 GROUP BY user_id HAVING count(*)>1)''',
+  );
+  await db.execute(
+    '''UPDATE semesters_local SET is_current=1 WHERE user_id IN
+    (SELECT user_id FROM semesters_local GROUP BY user_id HAVING count(*)=1)''',
+  );
+  await db.execute(
+    '''CREATE UNIQUE INDEX IF NOT EXISTS current_semester_per_user
+    ON semesters_local(user_id) WHERE is_current=1''',
+  );
 }

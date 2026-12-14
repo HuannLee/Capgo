@@ -21,6 +21,8 @@ class _ReviewStore implements SelfStudyRepository {
   Future<List<ExamReviewPlan>> plans(String userId) async => [?saved];
 
   @override
+  Future<void> deletePlan(String userId, String examId) async {}
+  @override
   Future<void> savePlan(String userId, ExamReviewPlan plan) async {
     expect(userId, 'student');
     saved = plan;
@@ -49,6 +51,10 @@ void main() {
               key: ValueKey(initialExamId),
               overrides: [
                 selfStudyRepositoryProvider.overrideWithValue(store),
+                reviewBusyProvider(('student', 'semester')).overrideWith(
+                  (_) async =>
+                      (DateTime day) => const <BusyPeriod>[],
+                ),
                 reviewExamsProvider('student').overrideWith((_) async => exams),
                 reviewExamProfileProvider(
                   (userId: 'student', semesterId: 'semester', examId: 'db'),
@@ -81,6 +87,9 @@ void main() {
         expect(tester.widget<FilledButton>(apply).onPressed, isNull);
         await tap(find.byKey(const ValueKey('target-exam')));
         await tap(find.text('Cơ sở dữ liệu · 14/12, 08:00').last);
+        await tap(find.text('SQL JOIN'));
+        await tap(find.text('Chọn tất cả'));
+        await tap(apply);
         await tap(find.byKey(const ValueKey('review-start-date')));
         await tap(find.text('8').last);
         await tap(find.text('OK'));
@@ -89,22 +98,23 @@ void main() {
         final durationField = find.byType(TextFormField);
         await tester.enterText(durationField, '0');
         await tester.pumpAndSettle();
-        expect(find.textContaining('25 đến 1440 phút'), findsOneWidget);
+        expect(find.textContaining('1 đến 1440 phút'), findsOneWidget);
         expect(tester.widget<FilledButton>(apply).onPressed, isNull);
         await tester.enterText(durationField, '25');
         await tester.pumpAndSettle();
-        await tap(find.byKey(ValueKey(('review-day', DateTime(2026, 12, 8)))));
-        await tap(find.byKey(ValueKey(('review-day', DateTime(2026, 12, 9)))));
+        await tap(find.byKey(const ValueKey(('review-day', 2))));
+        await tap(find.byKey(const ValueKey(('review-day', 3))));
+        await tap(apply);
         expect(find.text('75 phút ôn · 3 chủ đề · 3 buổi'), findsOneWidget);
         expect(store.saved, isNull);
-        final list = find.byType(ListView).first;
-        await tester.drag(list, const Offset(0, -550));
-        await tester.pumpAndSettle();
-        final tail = find.text('Chưa có kế hoạch ôn thi.');
+        await tap(find.text('Chỉnh sửa'));
+        expect(find.text('08/12/2026'), findsOneWidget);
         expect(
-          tester.getBottomLeft(tail).dy,
-          lessThan(tester.getTopLeft(apply).dy),
+          tester.widget<TextFormField>(durationField).controller?.text ??
+              tester.widget<TextFormField>(durationField).initialValue,
+          '25',
         );
+        await tap(apply);
         await tap(apply);
         expect(find.text('Đã lưu lịch ôn tập.'), findsOneWidget);
         final saved = store.saved!;
@@ -116,12 +126,14 @@ void main() {
         ]);
 
         await open(initialExamId: 'db');
+        await tap(apply);
         expect(find.text('08/12/2026'), findsOneWidget);
+        await tap(apply);
         expect(
           find.text('Đã lưu · 75 phút ôn · 3 chủ đề · 3 buổi'),
           findsOneWidget,
         );
-        expect(find.text('Khóa chính'), findsOneWidget);
+        expect(find.textContaining('Khóa chính'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

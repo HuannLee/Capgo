@@ -47,7 +47,7 @@ extension Records on DocumentStore {
     orderBy: 'version_number DESC',
   );
 
-  Future<void> save(RowData input, {String? summary}) async {
+  Future<void> save(RowData input, {String? summary, String? replaceId}) async {
     final row = Map<String, Object?>.of(input);
     if (row['user_id'] != owner || row['remote_owner'] != null) {
       throw StateError('Read only');
@@ -78,8 +78,11 @@ extension Records on DocumentStore {
         where: 'user_id=? AND id=?',
         whereArgs: args,
       )).firstOrNull;
-      if (previous != null && previous['remote_owner'] != null) {
+      if (previous != null && !personalDocument(previous)) {
         throw StateError('Read only');
+      }
+      if (row.containsKey('course_id') || replaceId != null) {
+        await prepareResource(txn, row, replaceId);
       }
       final now = stamp();
       row['updated_at'] = now;
@@ -127,7 +130,7 @@ extension Records on DocumentStore {
 
   Future<void> remove(RowData row) async {
     final current = await find(row['id']!);
-    if (current == null || current['remote_owner'] != null) {
+    if (current == null || !personalDocument(current)) {
       throw StateError('Read only');
     }
     await db.transaction((txn) async {
