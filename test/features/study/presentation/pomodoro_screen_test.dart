@@ -1,3 +1,5 @@
+import 'package:fpdart/fpdart.dart' show right;
+import 'package:capgo/features/study/presentation/providers/study_deadline_providers.dart';
 import 'package:capgo/features/auth/domain/entities/user_profile.dart';
 import 'package:capgo/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:capgo/features/study/domain/entities/exam.dart';
@@ -48,6 +50,8 @@ class _StudyRepository implements SelfStudyRepository {
   Future<List<ExamReviewPlan>> plans(String userId) async => reviewPlans;
 
   @override
+  Future<void> deletePlan(String userId, String examId) async {}
+  @override
   Future<void> savePlan(String userId, ExamReviewPlan plan) async {}
 }
 
@@ -55,11 +59,28 @@ class _GoalStore implements StudyGoalRepository {
   final data = <String, List<String>>{};
 
   @override
-  Future<List<String>> goals(String userId) async =>
-      List.of(data[userId] ?? []);
+  Future<StudyBoard> goals(String userId) async => StudyBoard(
+    goals: [
+      for (final title in data[userId] ?? <String>[])
+        StudyTask('g:1', title, DateTime.now()),
+    ],
+  );
+  @override
+  Future<void> pin(String user, String key, bool value) async {}
+  @override
+  Future<void> complete(String user, String id, bool value) async {}
+  @override
+  Future<void> remove(String user, String id) async {}
+  @override
+  Future<void> target(String user, int minutes) async {}
 
   @override
-  Future<void> addGoal(String userId, String title) async {
+  Future<void> addGoal(
+    String userId,
+    String title, {
+    String? id,
+    DateTime? due,
+  }) async {
     (data[userId] ??= []).add(title);
   }
 }
@@ -88,9 +109,25 @@ void main() {
         final store = _StudyRepository();
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [selfStudyRepositoryProvider.overrideWithValue(store)],
+            overrides: [
+              courseChoicesProvider(
+                'student',
+              ).overrideWith((_) async => <String, String>{}),
+              studyDeadlinesProvider(
+                'student',
+              ).overrideWith((_) async => right([])),
+              personalQuizzesProvider('student').overrideWith((_) async => []),
+              quizRecordsProvider('student').overrideWith((_) async => []),
+              selfStudyRepositoryProvider.overrideWithValue(store),
+            ],
             child: MaterialApp(
               theme: ThemeData(splashFactory: InkRipple.splashFactory),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: child!,
+              ),
               home: PomodoroScreen(userId: 'student', clock: () => now),
             ),
           ),
@@ -152,6 +189,14 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          courseChoicesProvider(
+            'student',
+          ).overrideWith((_) async => <String, String>{}),
+          studyDeadlinesProvider(
+            'student',
+          ).overrideWith((_) async => right([])),
+          personalQuizzesProvider('student').overrideWith((_) async => []),
+          quizRecordsProvider('student').overrideWith((_) async => []),
           studyGoalRepositoryProvider.overrideWithValue(_GoalStore()),
           flashcardDecksProvider('student').overrideWith((_) async => []),
           authControllerProvider.overrideWith(_AuthController.new),
@@ -188,13 +233,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Chưa có phiên học trong khoảng này.'), findsOneWidget);
+    expect(find.text('0 phút'), findsOneWidget);
     expect(find.text('Chưa có mục tiêu tự học.'), findsOneWidget);
-    expect(find.text('Thêm mục tiêu'), findsOneWidget);
-    expect(find.text('Tuần này'), findsOneWidget);
+    expect(find.text('+ Thêm'), findsOneWidget);
+    expect(find.textContaining('TUẦN '), findsOneWidget);
 
     await tester.tap(find.text('Mở đồng hồ'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Bắt đầu'));
     await tester.tap(find.text('Bắt đầu'));
     await tester.pump();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -210,17 +256,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chưa có phiên học trong khoảng này.'), findsNothing);
     expect(find.text('25 phút'), findsOneWidget);
-    expect(find.text('Nhịp học trong tuần'), findsOneWidget);
-    for (final label in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) {
-      expect(find.text(label), findsOneWidget);
-    }
 
-    final report = find.text('Xem báo cáo');
+    final report = find.byKey(const ValueKey('overview-report'));
     await tester.ensureVisible(report);
     await tester.tap(report);
     await tester.pumpAndSettle();
     expect(find.text('Tổng tập trung · 25 phút 0 giây'), findsOneWidget);
-    await tester.tap(find.text('Tháng'));
+    expect(find.text('Nhịp học trong tuần'), findsOneWidget);
+    for (final label in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Tháng này'));
     await tester.pumpAndSettle();
     expect(find.text('Tổng tập trung · 25 phút 0 giây'), findsOneWidget);
   });
@@ -263,6 +309,14 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              courseChoicesProvider(
+                'student',
+              ).overrideWith((_) async => <String, String>{}),
+              studyDeadlinesProvider(
+                'student',
+              ).overrideWith((_) async => right([])),
+              personalQuizzesProvider('student').overrideWith((_) async => []),
+              quizRecordsProvider('student').overrideWith((_) async => []),
               authControllerProvider.overrideWith(_AuthController.new),
               studyGoalRepositoryProvider.overrideWithValue(goals),
               selfStudyRepositoryProvider.overrideWithValue(store),
@@ -292,23 +346,25 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        expect(find.text('Việc ưu tiên'), findsOneWidget);
-        await tap('Thêm mục tiêu');
+        expect(find.text('Ưu tiên hôm nay'), findsOneWidget);
+        await tap('+ Thêm');
         await tap('Lưu mục tiêu');
         expect(find.text('Nhập tên mục tiêu.'), findsOneWidget);
         await tester.enterText(find.byType(TextFormField), 'Luyện truy vấn');
         await tap('Lưu mục tiêu');
-        expect(await goals.goals('student'), ['Luyện truy vấn']);
-        expect(await goals.goals('other'), isEmpty);
-        await tap('Bắt đầu tập trung');
+        expect((await goals.goals('student')).goals.map((g) => g.title), [
+          'Luyện truy vấn',
+        ]);
+        expect((await goals.goals('other')).goals, isEmpty);
+        await tap('Bắt đầu');
         expect(find.text('Luyện truy vấn'), findsOneWidget);
         expect(find.text('Bắt đầu'), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
 
         for (final (label, title) in [
-          ('Pomodoro', 'Pomodoro'),
-          ('Kế hoạch ôn thi', 'Lập kế hoạch ôn tập'),
+          ('Pomodoro', 'Phiên tập trung'),
+          ('Kế hoạch ôn', 'Lập kế hoạch ôn tập'),
           ('Flashcard', 'Thư viện Flashcard'),
           ('Quiz', 'Quiz trắc nghiệm'),
         ]) {
@@ -318,10 +374,8 @@ void main() {
           await tester.pumpAndSettle();
         }
         expect(find.text('1 thẻ đến hạn'), findsOneWidget);
-        await tester.scrollUntilVisible(find.text('Xem báo cáo'), 240);
-        await tester.pumpAndSettle();
+        await tap('Xem báo cáo ›');
         expect(find.text('Nhịp học trong tuần'), findsOneWidget);
-        await tap('Xem báo cáo');
         expect(find.text('Báo cáo tập trung'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
@@ -338,11 +392,27 @@ void main() {
       final store = _StudyRepository();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [selfStudyRepositoryProvider.overrideWithValue(store)],
+          overrides: [
+            courseChoicesProvider(
+              'student',
+            ).overrideWith((_) async => <String, String>{}),
+            studyDeadlinesProvider(
+              'student',
+            ).overrideWith((_) async => right([])),
+            personalQuizzesProvider('student').overrideWith((_) async => []),
+            quizRecordsProvider('student').overrideWith((_) async => []),
+            selfStudyRepositoryProvider.overrideWithValue(store),
+          ],
           child: MaterialApp(
             theme: ThemeData(
               brightness: brightness,
               splashFactory: InkRipple.splashFactory,
+            ),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
             ),
             home: PomodoroScreen(userId: 'student', clock: () => now),
           ),
@@ -352,13 +422,15 @@ void main() {
 
       Future<void> tap(String label) async {
         final control = find.text(label);
-        await tester.ensureVisible(control);
+        await tester.scrollUntilVisible(control.hitTestable(), 90);
+        await tester.pumpAndSettle();
+        expect(control.hitTestable(), findsOneWidget);
         await tester.tap(control);
         await tester.pumpAndSettle();
       }
 
       for (final mode in ['Tập trung', 'Nghỉ ngắn', 'Nghỉ dài']) {
-        await tester.drag(find.byType(ListView), const Offset(0, 500));
+        await tester.drag(find.byType(ListView), const Offset(0, 900));
         await tester.pumpAndSettle();
         await tap(mode);
         await tap('Bắt đầu');
@@ -378,8 +450,8 @@ void main() {
         ),
         [const Duration(seconds: 10), const Duration(seconds: 5)],
       );
-      await tester.scrollUntilVisible(find.text('Tiếng mưa'), 100);
-      expect(find.text('Cài đặt phiên'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Âm thanh mưa nhẹ'), 100);
+      expect(find.byType(SwitchListTile).first, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -402,7 +474,17 @@ void main() {
           ]);
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [selfStudyRepositoryProvider.overrideWithValue(store)],
+            overrides: [
+              courseChoicesProvider(
+                'student',
+              ).overrideWith((_) async => <String, String>{}),
+              studyDeadlinesProvider(
+                'student',
+              ).overrideWith((_) async => right([])),
+              personalQuizzesProvider('student').overrideWith((_) async => []),
+              quizRecordsProvider('student').overrideWith((_) async => []),
+              selfStudyRepositoryProvider.overrideWithValue(store),
+            ],
             child: MaterialApp(
               theme: ThemeData(
                 brightness: brightness,
@@ -413,17 +495,17 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Thời gian theo ngày'), findsOneWidget);
+        expect(find.text('Nhịp học trong tuần'), findsOneWidget);
         expect(find.text('T2'), findsOneWidget);
         expect(find.text('CN'), findsOneWidget);
-        expect(find.text('Tổng tập trung · 0 giây'), findsOneWidget);
+        expect(find.text('0 phút'), findsOneWidget);
         expect(
           find.text('Chưa có phiên học trong khoảng này.'),
           findsOneWidget,
         );
-        await tester.tap(find.text('Tháng'));
+        await tester.tap(find.text('Tháng này'));
         await tester.pumpAndSettle();
-        expect(find.text('Tổng tập trung · 0 giây'), findsOneWidget);
+        expect(find.text('0 phút'), findsOneWidget);
         await tester.tap(find.byTooltip('Kỳ trước'));
         await tester.pumpAndSettle();
         expect(find.text('Tổng tập trung · 1 giờ 0 phút'), findsOneWidget);
@@ -434,7 +516,7 @@ void main() {
         expect(height(two), greaterThan(0));
         await tester.tap(find.byTooltip('Kỳ sau'));
         await tester.pumpAndSettle();
-        expect(find.text('Tổng tập trung · 0 giây'), findsOneWidget);
+        expect(find.text('0 phút'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

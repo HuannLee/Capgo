@@ -44,6 +44,164 @@ class _AuthController extends AuthController {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('Form bài tập 320dp chữ lớn và bàn phím $brightness', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _Repository();
+      when(() => repo.list('u1')).thenAnswer((_) async => right([]));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith(_AuthController.new),
+            deadlineRepositoryProvider.overrideWithValue(repo),
+            studyCoursesProvider('u1').overrideWith(
+              (_) async => [
+                const StudyCourse(
+                  id: 'a',
+                  name:
+                      'Cơ sở dữ liệu nâng cao và thực hành lập trình ứng dụng',
+                ),
+              ],
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            builder: (ctx, child) => MediaQuery(
+              data: MediaQuery.of(
+                ctx,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: const StudyDeadlinesScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tạo bài tập cá nhân'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lưu bài tập'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nhập tên bài tập'), findsOneWidget);
+      expect(find.text('Chọn môn học'), findsOneWidget);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Tên bài tập dài ' * 12,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getBottomRight(find.text('Lưu bài tập')).dy, lessThan(380));
+      expect(tester.takeException(), isNull);
+    });
+  }
+  for (final brightness in Brightness.values) {
+    testWidgets('Bài cá nhân trên màn hình nhỏ $brightness', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = _Repository();
+      final item = StudyDeadline(
+        id: 'a',
+        title: 'Báo cáo',
+        courseId: 'c',
+        courseName: 'Cơ sở dữ liệu nâng cao và thực hành',
+        dueAt: DateTime.now(),
+        status: DeadlineStatus.todo,
+        personal: true,
+      );
+      when(() => repository.list('u1')).thenAnswer((_) async => right([item]));
+      when(
+        () => repository.find('u1', 'a'),
+      ).thenAnswer((_) async => right(item));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith(_AuthController.new),
+            deadlineRepositoryProvider.overrideWithValue(repository),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            builder: (ctx, child) => MediaQuery(
+              data: MediaQuery.of(
+                ctx,
+              ).copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: const StudyDeadlinesScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Báo cáo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Báo cáo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đánh dấu hoàn thành'), findsOneWidget);
+      expect(find.text('Chọn file để nộp'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('Chi tiết môn tối 320px, ba tab và đúng ba nguồn', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _Repository();
+    when(() => repo.list('u1')).thenAnswer((_) async => right([]));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(_AuthController.new),
+          deadlineRepositoryProvider.overrideWithValue(repo),
+          studyCoursesProvider('u1').overrideWith(
+            (_) async => [
+              const StudyCourse(
+                id: 'a',
+                name: 'Cơ sở dữ liệu nâng cao',
+                code: 'SQL',
+                credits: 3,
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: const StudyCoursesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cơ sở dữ liệu nâng cao'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Tab), findsNWidgets(3));
+    await tester.tap(find.byTooltip('Thêm Slide'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(ListTile),
+      ),
+      findsNWidgets(3),
+    );
+    for (final s in [
+      'Chọn file từ thiết bị',
+      'Chọn từ thư viện tài liệu TV2-06',
+      'Thêm đường dẫn HTTP/HTTPS',
+    ]) {
+      expect(find.text(s), findsOneWidget);
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bài tập'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thêm bài tập'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   setUpAll(() {
     registerFallbackValue((Transaction _) async => <StudyCourse>[]);
   });
@@ -76,32 +234,39 @@ void main() {
       StudyDeadlinesScreen(clock: () => DateTime(2026, 12, 13)),
     );
 
-    expect(find.text('07/12/2026 – 13/12/2026'), findsOneWidget);
+    expect(find.text('Tuần 7 – 13/12'), findsOneWidget);
+    expect(find.text('Lab Chủ nhật'), findsNothing);
+    await tester.tap(find.text('Đã hoàn thành (1)'));
+    await tester.pumpAndSettle();
     expect(find.text('Lab Chủ nhật'), findsOneWidget);
     expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
-    expect(find.text('Hạn nộp 13/12/2026 23:59'), findsOneWidget);
+    expect(find.byTooltip('Hạn nộp 13/12/2026 23:59'), findsOneWidget);
     expect(find.text('Lab thứ Hai'), findsNothing);
 
-    await tester.tap(find.text('Tuần sau'));
+    await tester.tap(find.byTooltip('Tuần sau'));
     await tester.pumpAndSettle();
-    expect(find.text('14/12/2026 – 20/12/2026'), findsOneWidget);
+    expect(find.text('Tuần 14 – 20/12'), findsOneWidget);
     expect(find.text('Lab thứ Hai'), findsOneWidget);
     expect(find.text('Lab Chủ nhật'), findsNothing);
 
-    await tester.tap(find.text('Tuần trước'));
+    await tester.tap(find.byTooltip('Tuần trước'));
     await tester.pumpAndSettle();
     expect(find.text('Lab Chủ nhật'), findsOneWidget);
     expect(find.text('Lab thứ Hai'), findsNothing);
 
-    await tester.tap(find.text('Tất cả deadline'));
+    await tester.tap(find.text('Tất cả'));
     await tester.pumpAndSettle();
     expect(find.text('Lab Chủ nhật'), findsOneWidget);
     expect(find.text('Lab thứ Hai'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'LAB');
+    await tester.tap(find.byTooltip('Lọc bài tập'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<DeadlineStatus>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Đã nộp').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Áp dụng'));
     await tester.pumpAndSettle();
     expect(find.text('Lab Chủ nhật'), findsOneWidget);
     expect(find.text('Lab thứ Hai'), findsNothing);
@@ -217,15 +382,19 @@ void main() {
       await selectAndConfirm('Nộp bài');
       expect(find.text('Đã nộp'), findsOneWidget);
       expect(find.text('Chờ đồng bộ'), findsOneWidget);
-      await tester.tap(find.text('Mở file đã nộp'));
+      await tester.tap(find.text('Xem bài nộp'));
       await tester.pumpAndSettle();
       verify(() => files.openSubmission('stored.txt')).called(1);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Lọc bài tập'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButton<DeadlineStatus>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Đã nộp').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Áp dụng'));
       await tester.pumpAndSettle();
       expect(find.text('Bài target'), findsOneWidget);
     },
@@ -264,13 +433,16 @@ void main() {
         () => transaction.query(
           'documents_local',
           columns: [
+            'id',
+            'remote_owner',
             'course_id',
             'title',
             'content_text',
             'file_url',
             'resource_kind',
           ],
-          where: "user_id = ? AND resource_kind IN ('slide', 'reference')",
+          where:
+              "user_id = ? AND resource_kind IN ('slide', 'reference','local_syllabus','local_slide','local_reference')",
           whereArgs: ['u1'],
           orderBy: 'title COLLATE NOCASE',
         ),
@@ -331,6 +503,8 @@ void main() {
       expect(find.text('Giáo trình SQL'), findsOneWidget);
       expect(find.text('Slide Flutter'), findsNothing);
       expect(find.text('Giáo trình Flutter'), findsNothing);
+      await tester.tap(find.text('Bài tập'));
+      await tester.pumpAndSettle();
       expect(find.text('Bài flutter'), findsNothing);
       expect(find.text('Bài linked'), findsOneWidget);
       expect(find.text('Bài assigned'), findsOneWidget);
@@ -347,6 +521,8 @@ void main() {
       expect(find.text('Đề cương Flutter'), findsOneWidget);
       expect(find.text('Slide Flutter'), findsOneWidget);
       expect(find.text('Giáo trình Flutter'), findsOneWidget);
+      await tester.tap(find.text('Bài tập'));
+      await tester.pumpAndSettle();
       expect(find.text('Bài flutter'), findsOneWidget);
       expect(find.text('Slide SQL'), findsNothing);
       expect(find.text('Giáo trình SQL'), findsNothing);
@@ -357,9 +533,14 @@ void main() {
       await tester.tap(find.text('Quản trị dự án'));
       await tester.pumpAndSettle();
       expect(find.text('Quản trị dự án'), findsOneWidget);
-      for (final label in ['Syllabus', 'Slide', 'Reference', 'Link Meet']) {
+      for (final label in ['Đề cương', 'Slide', 'Tham khảo']) {
         expect(find.text('Chưa có $label.'), findsOneWidget);
       }
+      await tester.tap(find.text('Thông tin'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa có Link Meet.'), findsOneWidget);
+      await tester.tap(find.text('Bài tập'));
+      await tester.pumpAndSettle();
       expect(find.text('Chưa có bài tập.'), findsOneWidget);
     },
   );

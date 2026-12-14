@@ -24,7 +24,7 @@ class ExamRepositoryImpl implements ExamRepository {
     final db = await _appDatabase.database;
     final rows = await db.rawQuery(
       '''
-      SELECT exam.id, course.name AS course_name, exam.starts_at
+      SELECT exam.id, exam.course_id, course.name AS course_name, exam.starts_at
       $_examScope
       ORDER BY exam.starts_at, exam.id
     ''',
@@ -67,6 +67,7 @@ class ExamRepositoryImpl implements ExamRepository {
 
   Exam _readExam(Map<String, Object?> row) => Exam(
     id: row['id'] as String,
+    courseId: row['course_id'] as String?,
     courseName: row['course_name'] as String,
     startsAt: DateTime.parse(row['starts_at'] as String),
   );

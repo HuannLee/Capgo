@@ -13,18 +13,28 @@ class ImportPage extends StatefulWidget {
     this.rows,
     this.courses, {
     this.existing,
+    this.initialCourse,
+    this.kind,
+    this.replaceId,
     super.key,
   });
+  final String? kind, replaceId;
   final DocumentStore store;
   final List<RowData> rows, courses;
-  final RowData? existing;
+  final RowData? existing, initialCourse;
   @override
   State<ImportPage> createState() => _ImportPageState();
 }
 
 class _ImportPageState extends State<ImportPage> {
   late final RowData data = {
+    if (widget.initialCourse case final course?) ...{
+      'course_id': course['id'],
+      'course_name': course['name'],
+    },
     ...?(widget.existing),
+    'resource_kind':
+        widget.kind ?? widget.existing?['resource_kind'] ?? 'local_other',
     'access_level': widget.existing?['access_level'] ?? 'private',
   };
   File? file;
@@ -77,6 +87,30 @@ class _ImportPageState extends State<ImportPage> {
         return;
       }
       data['title'] = name;
+      String? replaceId = widget.replaceId;
+      if (replaceId == null &&
+          data['resource_kind'] == 'local_syllabus' &&
+          data['course_id'] != null) {
+        final previous = widget.rows
+            .where(
+              (r) =>
+                  r['course_id'] == data['course_id'] &&
+                  r['resource_kind'] == 'local_syllabus' &&
+                  r['id'] != data['id'],
+            )
+            .firstOrNull;
+        if (previous != null) {
+          if (!mounted ||
+              !await confirm(
+                context,
+                'Thay đề cương hiện tại? Bản cũ vẫn ở thư viện.',
+                'Thay thế',
+              )) {
+            return;
+          }
+          replaceId = previous['id'] as String;
+        }
+      }
       if (widget.existing == null) {
         final course = widget.courses
             .where((r) => r['id'] == data['course_id'])
@@ -87,9 +121,11 @@ class _ImportPageState extends State<ImportPage> {
           course,
           data['folder_name'] as String? ?? '',
           data['access_level'] as String,
+          kind: data['resource_kind'] as String?,
+          replaceId: replaceId,
         );
       } else {
-        await widget.store.save(data);
+        await widget.store.save(data, replaceId: replaceId);
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -188,12 +224,29 @@ class _ImportPageState extends State<ImportPage> {
               warm: true,
             ),
             gap,
-            Classification(
-              data,
-              widget.courses,
-              widget.rows,
-              () => setState(() {}),
-            ),
+            if (widget.kind != null)
+              ListTile(
+                title: Text(data['course_name'] as String),
+                subtitle: Text(courseKinds[widget.kind]!),
+              )
+            else ...[
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: data['resource_kind'] as String?,
+                decoration: const InputDecoration(labelText: 'Loại tài liệu'),
+                items: [
+                  for (final e in courseKinds.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) => setState(() => data['resource_kind'] = v),
+              ),
+              Classification(
+                data,
+                widget.courses,
+                widget.rows,
+                () => setState(() {}),
+              ),
+            ],
             gap,
             Text('Quyền truy cập', style: heading(17)),
             gap,

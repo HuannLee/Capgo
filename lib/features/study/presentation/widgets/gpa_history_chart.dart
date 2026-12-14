@@ -1,153 +1,94 @@
 import 'package:flutter/material.dart';
+import 'assignment_ui.dart';
 
 class GpaHistoryChart extends StatelessWidget {
   const GpaHistoryChart({
     super.key,
     required this.points,
     required this.target,
+    this.labels = const [],
   });
-
   final List<double?> points;
+  final List<String> labels;
   final double target;
-
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          label: 'Biểu đồ GPA theo học kỳ, thang điểm 0 đến 4',
-          child: CustomPaint(
-            size: const Size(double.infinity, 152),
-            painter: _GpaHistoryPainter(
-              points,
-              target,
-              colors,
-              theme.textTheme.labelSmall!.copyWith(color: colors.onSurface),
-              MediaQuery.textScalerOf(context),
-              Directionality.of(context),
+  Widget build(BuildContext context) => Column(
+    children: [
+      LayoutBuilder(
+        builder: (ctx, c) {
+          final minWidth = MediaQuery.textScalerOf(ctx).scale(78);
+          final width = (c.maxWidth / points.length).clamp(
+            minWidth,
+            double.infinity,
+          );
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            reverse: true,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom:
+                      target.clamp(0, 4) * 26 +
+                      MediaQuery.textScalerOf(ctx).scale(21),
+                  child: Divider(height: 1, color: context.muted),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (final (i, value) in points.indexed)
+                      SizedBox(
+                        width: width,
+                        child: Column(
+                          children: [
+                            Text(
+                              value?.toStringAsFixed(2) ?? '—',
+                              style: strong.copyWith(fontSize: 12),
+                            ),
+                            Container(
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              height: (value ?? 0) * 26,
+                              width: 32,
+                              decoration: BoxDecoration(
+                                color: i == points.length - 1
+                                    ? context.coffee
+                                    : context.sage.withValues(alpha: .72),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                            Text(
+                              i < labels.length ? labels[i] : 'Kỳ ${i + 1}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: context.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
+          );
+        },
+      ),
+      Wrap(
+        spacing: 12,
+        children: [
+          Text(
+            '● GPA học kỳ',
+            style: TextStyle(color: context.sage, fontSize: 12),
           ),
-        ),
-        Wrap(
-          spacing: 16,
-          runSpacing: 4,
-          children: [
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '● ',
-                    style: TextStyle(color: colors.primary),
-                  ),
-                  const TextSpan(text: 'GPA học kỳ'),
-                ],
-              ),
-            ),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '┄ ',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                  TextSpan(text: 'Mục tiêu ${target.toStringAsFixed(2)}'),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _GpaHistoryPainter extends CustomPainter {
-  const _GpaHistoryPainter(
-    this.points,
-    this.target,
-    this.colors,
-    this.labelStyle,
-    this.textScaler,
-    this.direction,
+          Text(
+            '─ Mục tiêu ${target.toStringAsFixed(2)}',
+            style: TextStyle(color: context.muted, fontSize: 12),
+          ),
+        ],
+      ),
+    ],
   );
-
-  final List<double?> points;
-  final double target;
-  final ColorScheme colors;
-  final TextStyle labelStyle;
-  final TextScaler textScaler;
-  final TextDirection direction;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final labels = [
-      for (var tick = 0; tick <= 4; tick++)
-        TextPainter(
-          text: TextSpan(text: '$tick', style: labelStyle),
-          textScaler: textScaler,
-          textDirection: direction,
-        )..layout(),
-    ];
-    final labelWidth = labels
-        .map((label) => label.width)
-        .reduce((a, b) => a > b ? a : b);
-    final inset = labels.first.height / 2 + 4;
-    final plot = Rect.fromLTRB(
-      labelWidth + 10,
-      inset,
-      size.width - 8,
-      size.height - inset,
-    );
-    double y(double value) => plot.bottom - plot.height * value / 4;
-    final grid = Paint()..color = colors.outlineVariant;
-    for (final (tick, label) in labels.indexed) {
-      final dy = y(tick.toDouble());
-      canvas.drawLine(Offset(plot.left, dy), Offset(plot.right, dy), grid);
-      label.paint(
-        canvas,
-        Offset(labelWidth - label.width, dy - label.height / 2),
-      );
-      label.dispose();
-    }
-    final targetY = y(target);
-    final targetLine = Paint()
-      ..color = colors.onSurfaceVariant
-      ..strokeWidth = 2;
-    for (var x = plot.left; x < plot.right; x += 10) {
-      canvas.drawLine(
-        Offset(x, targetY),
-        Offset((x + 5).clamp(x, plot.right), targetY),
-        targetLine,
-      );
-    }
-    final series = Paint()
-      ..color = colors.primary
-      ..strokeWidth = 3;
-    Offset? previous;
-    for (final (index, point) in points.indexed) {
-      if (point == null) {
-        previous = null;
-        continue;
-      }
-      final x = points.length == 1
-          ? plot.center.dx
-          : plot.left + plot.width * index / (points.length - 1);
-      final next = Offset(x, y(point));
-      if (previous != null) canvas.drawLine(previous, next, series);
-      canvas.drawCircle(next, 4, series);
-      previous = next;
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GpaHistoryPainter oldDelegate) =>
-      oldDelegate.points != points ||
-      oldDelegate.target != target ||
-      oldDelegate.colors != colors ||
-      oldDelegate.labelStyle != labelStyle ||
-      oldDelegate.textScaler != textScaler ||
-      oldDelegate.direction != direction;
 }

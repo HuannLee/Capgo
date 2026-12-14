@@ -1,3 +1,4 @@
+import '../../domain/grades.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
@@ -17,13 +18,19 @@ class CourseRepositoryImpl implements CourseRepository {
   Future<List<Course>> list({
     required String userId,
     required String semesterId,
-  }) async => _list(await _appDatabase.database, userId, semesterId);
+  }) async => _list(
+    await _appDatabase.database,
+    userId,
+    semesterId,
+    await SqliteGradeStore(_appDatabase).scale(userId),
+  );
 
   Future<List<Course>> _list(
     DatabaseExecutor db,
     String userId,
-    String semesterId,
-  ) async {
+    String semesterId, [
+    GradeScale scale = const GradeScale(),
+  ]) async {
     final rows = await db.query(
       _table,
       where: 'user_id = ? AND semester_id = ?',
@@ -33,6 +40,7 @@ class CourseRepositoryImpl implements CourseRepository {
     return rows
         .map(
           (row) => Course(
+            scale: scale,
             id: row['id'] as String,
             code: row['code'] as String,
             name: row['name'] as String,

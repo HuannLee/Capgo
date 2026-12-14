@@ -1,4 +1,4 @@
-import '../grades.dart' show CourseGrades;
+import '../grades.dart' show CourseGrades, GradeScale;
 
 class Course {
   const Course({
@@ -11,6 +11,7 @@ class Course {
     this.gpa4,
     this.letterGrade,
     this.grades,
+    this.scale = const GradeScale(),
   });
 
   final String id;
@@ -22,6 +23,7 @@ class Course {
   final double? gpa4;
   final String? letterGrade;
   final CourseGrades? grades;
+  final GradeScale scale;
 }
 
 class CourseSession {

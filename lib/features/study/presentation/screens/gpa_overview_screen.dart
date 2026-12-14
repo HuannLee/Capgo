@@ -1,3 +1,5 @@
+import '../widgets/academic_ui.dart';
+import 'semester_transcript_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,7 +23,12 @@ final _gpaOverview = FutureProvider.autoDispose
       final ordered = semesters.indexed.toList()
         ..sort((a, b) {
           final year = a.$2.academicYear.compareTo(b.$2.academicYear);
-          return year == 0 ? b.$1.compareTo(a.$1) : year;
+          if (year != 0) return year;
+          int term(Semester s) =>
+              int.tryParse(RegExp(r'\d+').firstMatch(s.name)?.group(0) ?? '') ??
+              99;
+          final byTerm = term(a.$2).compareTo(term(b.$2));
+          return byTerm == 0 ? a.$2.name.compareTo(b.$2.name) : byTerm;
         });
       final history = await Future.wait([
         for (final (_, semester) in ordered)
@@ -34,7 +41,8 @@ final _gpaOverview = FutureProvider.autoDispose
     });
 
 class GpaOverviewScreen extends ConsumerWidget {
-  const GpaOverviewScreen({super.key});
+  const GpaOverviewScreen({super.key, this.fromTranscript = false});
+  final bool fromTranscript;
 
   Future<void> _editTarget(
     BuildContext context,
@@ -51,62 +59,23 @@ class GpaOverviewScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final dividerColor = textPrimary.withValues(alpha: 0.08);
-
     final userId = ref.watch(
       authControllerProvider.select((state) => state.user?.id),
     );
-
     return Scaffold(
-      backgroundColor: canvas,
-      appBar: AppBar(
-        backgroundColor: canvas,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          'Tổng quan GPA',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: textPrimary,
-          ),
-        ),
-      ),
+      backgroundColor: context.page,
+      appBar: context.studyBar('Điểm số & GPA'),
       body: userId == null
-          ? Center(
-              child: Text(
-                'Đăng nhập để xem GPA.',
-                style: TextStyle(fontSize: 14, color: secondaryText),
-              ),
-            )
+          ? const Center(child: Text('Đăng nhập để xem GPA.'))
           : ref
                 .watch(_gpaOverview(userId))
                 .when(
-                  loading: () => Center(
-                    child: CircularProgressIndicator(color: primary),
-                  ),
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
                   error: (_, _) => Center(
                     child: TextButton(
                       onPressed: () => ref.invalidate(_gpaOverview(userId)),
-                      style: TextButton.styleFrom(foregroundColor: primary),
-                      child: const Text(
-                        'Không tải được GPA. Thử lại',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                      child: const Text('Không tải được GPA. Thử lại'),
                     ),
                   ),
                   data: (data) {
@@ -124,151 +93,188 @@ class GpaOverviewScreen extends ConsumerWidget {
                       final grade = courseGradeResult(course);
                       return grade.score != null && grade.gpa == null;
                     });
-
-                    return ListView(
-                      key: ValueKey(userId),
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        8,
-                        16,
-                        24 + MediaQuery.paddingOf(context).bottom,
-                      ),
-                      children: [
-                        // Hero Cumulative GPA Card
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: warmFill,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: borderColor),
+                    final total = history
+                        .expand((item) => item.courses)
+                        .fold<int>(0, (n, c) => n + c.credits);
+                    final gap = target - (summary.gpa ?? 0);
+                    Widget link(
+                      IconData icon,
+                      String title,
+                      String sub,
+                      VoidCallback tap,
+                    ) => PaperCard(
+                      onTap: tap,
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: context.cream,
+                            child: Icon(icon, color: context.coffee),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'GPA tích lũy',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: secondaryText,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                summary.gpa?.toStringAsFixed(2) ??
-                                    'Chưa có GPA',
-                                style: TextStyle(
-                                  fontSize: summary.gpa != null ? 34 : 24,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.6,
-                                  color: primary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: surface,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: borderColor),
-                                ),
-                                child: Text(
-                                  '${summary.credits} tín chỉ dùng để tính GPA',
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(title, style: strong),
+                                Text(
+                                  sub,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: textPrimary,
+                                    color: context.muted,
                                   ),
                                 ),
-                              ),
-                              if (pending) ...[
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.info_outline_rounded,
-                                      size: 15,
-                                      color: secondaryText,
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
+                    );
+                    return SafeArea(
+                      child: ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          AcademicPanel(
+                            children: [
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'GPA TÍCH LŨY',
+                                    style: strong.copyWith(fontSize: 12),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () => _editTarget(
+                                      context,
+                                      ref,
+                                      userId,
+                                      target,
                                     ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        'Một số môn đang chờ quy đổi sang thang 4.',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: secondaryText,
-                                        ),
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      'Mục tiêu GPA: ${target.toStringAsFixed(2)}',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (summary.gpa == null)
+                                const Text('Chưa có GPA', style: heading)
+                              else ...[
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.end,
+                                  children: [
+                                    Text(
+                                      summary.gpa!.toStringAsFixed(2),
+                                      style: heading.copyWith(
+                                        fontSize: 45,
+                                        height: 1,
                                       ),
                                     ),
+                                    const Text(' / 4,00', style: heading),
                                   ],
+                                ),
+                                LinearProgressIndicator(
+                                  value: (summary.gpa! / 4).clamp(0, 1),
+                                  color: context.sage,
+                                  backgroundColor: context.track,
+                                  minHeight: 8,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                Text(
+                                  gap <= 0
+                                      ? 'Đã đạt mục tiêu'
+                                      : 'Còn ${gap.toStringAsFixed(2)} điểm để đạt mục tiêu',
                                 ),
                               ],
                             ],
                           ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // Target GPA Card
-                        Material(
-                          color: surface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            side: BorderSide(color: borderColor),
+                          const SizedBox(height: 12),
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 6,
+                              children: [
+                                academicMetric(
+                                  context,
+                                  'Đã đăng ký · TC',
+                                  '$total',
+                                  reverse: true,
+                                ),
+                                academicMetric(
+                                  context,
+                                  'Tính GPA · TC',
+                                  '${summary.credits}',
+                                  reverse: true,
+                                ),
+                                academicMetric(
+                                  context,
+                                  'Đã đạt · TC',
+                                  summary.earnedCredits?.toString() ?? '—',
+                                  reverse: true,
+                                ),
+                              ],
+                            ),
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 4,
+                          if (pending)
+                            const Text(
+                              'Một số môn đang chờ quy đổi sang thang 4.',
                             ),
-                            leading: Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: softFill,
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.flag_outlined,
-                                size: 20,
-                                color: primary,
-                              ),
+                          const SizedBox(height: 12),
+                          PaperCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 12,
+                              children: [
+                                const Text('GPA từng học kỳ', style: heading),
+                                if (points.any((p) => p != null))
+                                  GpaHistoryChart(
+                                    points: points,
+                                    target: target,
+                                    labels: [
+                                      for (final h in history)
+                                        '${h.semester.name.replaceFirst("Học kỳ ", "K")} · ${h.semester.academicYear.split(RegExp("[–-]")).first}',
+                                    ],
+                                  )
+                                else
+                                  const Text(
+                                    'Chưa có điểm hệ 4 để vẽ biểu đồ.',
+                                  ),
+                              ],
                             ),
-                            title: Text(
-                              'Mục tiêu GPA: ${target.toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: textPrimary,
-                              ),
-                            ),
-                            trailing: IconButton(
-                              tooltip: 'Chỉnh mục tiêu GPA',
-                              icon: Icon(
-                                Icons.edit_outlined,
-                                size: 20,
-                                color: primary,
-                              ),
-                              onPressed: () =>
-                                  _editTarget(context, ref, userId, target),
-                            ),
-                            onTap: () =>
-                                _editTarget(context, ref, userId, target),
                           ),
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // Prediction Button
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () => Navigator.of(context).push<void>(
+                          const SizedBox(height: 12),
+                          link(
+                            Icons.fact_check_outlined,
+                            'Bảng điểm học kỳ',
+                            'Xem môn học và nhập điểm',
+                            () async {
+                              if (fromTranscript) {
+                                Navigator.pop(context);
+                                return;
+                              }
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const SemesterTranscriptScreen(),
+                                ),
+                              );
+                              if (context.mounted) {
+                                ref.invalidate(_gpaOverview(userId));
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          link(
+                            Icons.trending_up,
+                            'Dự đoán GPA',
+                            'Kỳ tới hoặc tốt nghiệp',
+                            () => Navigator.of(context).push<void>(
                               MaterialPageRoute(
                                 builder: (_) => GpaPredictionScreen(
                                   userId: userId,
@@ -277,144 +283,17 @@ class GpaOverviewScreen extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: primary,
-                              backgroundColor: surface,
-                              side: BorderSide(
-                                color: primary.withValues(alpha: 0.5),
-                              ),
-                              minimumSize: const Size(double.infinity, 46),
-                              shape: const StadiumBorder(),
-                            ),
-                            icon: const Icon(
-                              Icons.auto_graph_rounded,
-                              size: 19,
-                            ),
-                            label: const Text(
-                              'Dự đoán GPA kỳ tới',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
+                          ),
+                          for (final (i, h) in history.indexed)
+                            ListTile(
+                              title: Text(h.semester.name),
+                              subtitle: Text(h.semester.academicYear),
+                              trailing: Text(
+                                points[i]?.toStringAsFixed(2) ?? '—',
                               ),
                             ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 22),
-
-                        // History Section Header
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4, bottom: 10),
-                          child: Text(
-                            'Lịch sử GPA theo học kỳ',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              color: textPrimary,
-                            ),
-                          ),
-                        ),
-
-                        // Chart Card
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: borderColor),
-                          ),
-                          child: summary.gpa != null
-                              ? GpaHistoryChart(points: points, target: target)
-                              : Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                  child: Text(
-                                    'Chưa có điểm hệ 4 để vẽ biểu đồ.',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: secondaryText,
-                                    ),
-                                  ),
-                                ),
-                        ),
-
-                        if (history.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Material(
-                            color: surface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(color: borderColor),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                for (var i = 0; i < history.length; i++) ...[
-                                  if (i > 0)
-                                    Divider(
-                                      height: 1,
-                                      thickness: 1,
-                                      indent: 14,
-                                      endIndent: 14,
-                                      color: dividerColor,
-                                    ),
-                                  ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 4,
-                                    ),
-                                    title: Text(
-                                      history[i].semester.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: textPrimary,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      history[i].semester.academicYear,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: secondaryText,
-                                      ),
-                                    ),
-                                    trailing: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: points[i] != null
-                                            ? primary.withValues(
-                                                alpha: isDark ? 0.18 : 0.12,
-                                              )
-                                            : softFill,
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        points[i]?.toStringAsFixed(2) ??
-                                            'Chưa có GPA',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: points[i] != null
-                                              ? primary
-                                              : secondaryText,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
                         ],
-                      ],
+                      ),
                     );
                   },
                 ),
@@ -465,15 +344,18 @@ class _EditGpaTargetState extends ConsumerState<_EditGpaTarget> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final softFill = isDark
+        ? AppColors.darkSurfaceElevated
+        : const Color(0xFFF2EAE0);
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
     final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
     final primaryOnFill = isDark ? AppColors.darkBgMain : AppColors.bgWhite;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final secondaryText = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     final userId = ref.watch(
       authControllerProvider.select((state) => state.user?.id),

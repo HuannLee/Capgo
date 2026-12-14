@@ -167,6 +167,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Thang điểm'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextFormField), findsNWidgets(16));
+      await tester.enterText(find.byType(TextFormField).first, '1');
+      await tester.tap(find.text('Lưu thang điểm'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('phải giảm dần'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Khôi phục thang điểm mẫu'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Khôi phục thang điểm mẫu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lưu thang điểm'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Tổng quan GPA'));
       await tester.pumpAndSettle();
       expect(find.text('3.75'), findsOneWidget);
@@ -199,12 +215,16 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
+      await tester.tap(find.text('Dự tính cuối kỳ'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('final-target')), '8');
+      await tester.tap(find.text('Tính điểm cần đạt'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lưu điểm'), findsNothing);
+      await tester.tap(find.text('Điểm thực tế'));
+      await tester.pumpAndSettle();
       await tester.enterText(weight, '9');
-      await tester.scrollUntilVisible(
-        find.text('Lưu điểm'),
-        200,
-        scrollable: formScroll,
-      );
+      await tester.pumpAndSettle();
       expect(find.text('Tổng trọng số: 99.00% / 100%'), findsOneWidget);
       await tester.tap(find.text('Lưu điểm'));
       await tester.pumpAndSettle();
@@ -215,12 +235,14 @@ void main() {
         await tester.ensureVisible(fields.at(index * 2));
         await tester.enterText(fields.at(index * 2), score);
       }
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Lưu điểm'));
+      await tester.pumpAndSettle();
       expect(find.text('Tổng trọng số: 100.00% / 100%'), findsOneWidget);
       await tester.tap(find.text('Lưu điểm'));
       await tester.pumpAndSettle();
       expect(find.textContaining('8.00/10'), findsOneWidget);
-      expect(find.textContaining('4.0/4'), findsNothing);
+      expect(find.textContaining('4.0/4'), findsOneWidget);
 
       await tester.tap(find.text('Môn chỉnh điểm'));
       await tester.pumpAndSettle();
@@ -241,23 +263,32 @@ void main() {
 
       await tester.tap(find.byTooltip('Tổng quan GPA'));
       await tester.pumpAndSettle();
-      expect(find.text('1 tín chỉ dùng để tính GPA'), findsOneWidget);
+      expect(find.text('Tính GPA · TC'), findsOneWidget);
+      expect(find.text('4'), findsWidgets);
       expect(find.text('Mục tiêu GPA: 3.60'), findsOneWidget);
       expect(
         tester.widget<GpaHistoryChart>(find.byType(GpaHistoryChart)).points,
-        [3, null],
+        [3, 4],
       );
-      await tester.tap(find.text('Dự đoán GPA kỳ tới'));
+      await tester.scrollUntilVisible(
+        find.text('Dự đoán GPA'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Dự đoán GPA'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '4');
       await tester.enterText(find.byType(TextFormField).last, '1');
       await tester.tap(find.text('Tính GPA cần đạt'));
       await tester.pumpAndSettle();
       expect(find.text('Mục tiêu vượt khả năng của thang 4.'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, '3.6');
       await tester.enterText(find.byType(TextFormField).last, '3');
       await tester.tap(find.text('Tính GPA cần đạt'));
       await tester.pumpAndSettle();
       expect(find.text('GPA trung bình cần đạt'), findsOneWidget);
-      expect(find.text('3.800/4'), findsOneWidget);
+      expect(find.text('3.400/4'), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -275,8 +306,10 @@ void main() {
       other.remove('gpa_4');
       await tester.tap(find.byTooltip('Tổng quan GPA'));
       await tester.pumpAndSettle();
-      expect(find.byType(GpaHistoryChart), findsNothing);
-      expect(find.text('Chưa có điểm hệ 4 để vẽ biểu đồ.'), findsOneWidget);
+      expect(
+        tester.widget<GpaHistoryChart>(find.byType(GpaHistoryChart)).points,
+        [3],
+      );
     });
   }
 
@@ -432,6 +465,13 @@ void main() {
 
       final buttonPosition = tester.getCenter(addCourse);
       await tester.scrollUntilVisible(
+        find.textContaining('Xem thêm'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.textContaining('Xem thêm'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
         find.text(lastCourse),
         350,
         scrollable: find.byType(Scrollable).first,
@@ -575,7 +615,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Tín chỉ dự kiến'), findsOneWidget);
+      expect(find.text('Tín chỉ đăng ký'), findsOneWidget);
       expect(find.text('0 tín chỉ'), findsOneWidget);
       final picker = find.byType(DropdownButton<String>);
       await tester.tap(picker);
@@ -694,7 +734,11 @@ void main() {
     Future<void> openSchedule() async {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
       await tester.pumpAndSettle();
-      await tester.tap(scheduleButton);
+      await tester.tap(
+        scheduleButton.evaluate().isEmpty
+            ? find.byTooltip('Xếp lớp')
+            : scheduleButton,
+      );
     }
 
     await openSchedule();

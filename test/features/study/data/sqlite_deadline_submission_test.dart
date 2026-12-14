@@ -44,61 +44,59 @@ void main() {
 
   tearDown(() => root.delete(recursive: true));
 
-  test(
-    'Nộp offline ghi đường dẫn sau khi sao chép và mở được bản sao',
-    () async {
-      final original = await File(
-        '${root.path}/input.txt',
-      ).writeAsString('Bài làm');
-      final row = <String, Object?>{...old};
-      when(
-        () => db.update(
-          table,
-          any(),
-          where: "$owner AND status <> 'submitted'",
-          whereArgs: args,
-        ),
-      ).thenAnswer((call) async {
-        final fields = call.positionalArguments[1] as Map<String, Object?>;
-        final stored = await files.resolve(
-          fields['submission_file_path'] as String,
-        );
-        expect(await stored.readAsString(), 'Bài làm');
-        row.addAll(fields);
-        return 1;
-      });
-      when(
-        () => db.query(table, where: owner, whereArgs: args),
-      ).thenAnswer((_) async => [row]);
+  test('Nộp offline ghi đường dẫn sau khi sao chép và mở được bản sao', () async {
+    final original = await File(
+      '${root.path}/input.txt',
+    ).writeAsString('Bài làm');
+    final row = <String, Object?>{...old};
+    when(
+      () => db.update(
+        table,
+        any(),
+        where:
+            "$owner AND status <> 'submitted' AND origin <> 'personal' AND submission_file_path IS NULL",
+        whereArgs: args,
+      ),
+    ).thenAnswer((call) async {
+      final fields = call.positionalArguments[1] as Map<String, Object?>;
+      final stored = await files.resolve(
+        fields['submission_file_path'] as String,
+      );
+      expect(await stored.readAsString(), 'Bài làm');
+      row.addAll(fields);
+      return 1;
+    });
+    when(
+      () => db.query(table, where: owner, whereArgs: args),
+    ).thenAnswer((_) async => [row]);
 
-      final result = await repository.submit(
-        'account',
-        'deadline',
-        SubmissionFile(name: 'Bài làm.txt', path: original.path),
-      );
-      expect(result.isRight(), isTrue);
-      await original.delete();
+    final result = await repository.submit(
+      'account',
+      'deadline',
+      SubmissionFile(name: 'Bài làm.txt', path: original.path),
+    );
+    expect(result.isRight(), isTrue);
+    await original.delete();
 
-      final reloaded = await repository.find('account', 'deadline');
-      final deadline = reloaded.getRight().toNullable()!;
-      expect(deadline.status, DeadlineStatus.submitted);
-      expect(deadline.submissionName, 'Bài làm.txt');
-      final network = _Network();
-      final actions = StudyFileActions(
-        files,
-        network,
-        openLocal: (path) async {
-          expect(await File(path).readAsString(), 'Bài làm');
-          return StudyOpenResult.opened;
-        },
-      );
-      expect(
-        await actions.openSubmission(deadline.submissionPath!),
-        StudyOpenResult.opened,
-      );
-      verifyZeroInteractions(network);
-    },
-  );
+    final reloaded = await repository.find('account', 'deadline');
+    final deadline = reloaded.getRight().toNullable()!;
+    expect(deadline.status, DeadlineStatus.submitted);
+    expect(deadline.submissionName, 'Bài làm.txt');
+    final network = _Network();
+    final actions = StudyFileActions(
+      files,
+      network,
+      openLocal: (path) async {
+        expect(await File(path).readAsString(), 'Bài làm');
+        return StudyOpenResult.opened;
+      },
+    );
+    expect(
+      await actions.openSubmission(deadline.submissionPath!),
+      StudyOpenResult.opened,
+    );
+    verifyZeroInteractions(network);
+  });
 
   test('Lỗi sao chép giữ nguyên SQLite', () async {
     final result = await repository.submit(
@@ -119,7 +117,8 @@ void main() {
       () => db.update(
         table,
         any(),
-        where: "$owner AND status <> 'submitted'",
+        where:
+            "$owner AND status <> 'submitted' AND origin <> 'personal' AND submission_file_path IS NULL",
         whereArgs: args,
       ),
     ).thenAnswer((call) async {

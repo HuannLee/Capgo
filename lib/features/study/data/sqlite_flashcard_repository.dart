@@ -51,6 +51,7 @@ class SqliteFlashcardRepository implements FlashcardRepository {
             id: row['id'] as String,
             title: row['title'] as String,
             cards: cardsByDeck[row['id']] ?? const [],
+            courseId: row['course_id'] as String?,
             rememberedDays: daysByDeck[row['id']] ?? const {},
           ),
       ];
@@ -77,10 +78,55 @@ class SqliteFlashcardRepository implements FlashcardRepository {
   }
 
   @override
-  Future<void> createDeck(String userId, String title) async {
+  Future<void> remove(String userId, String deckId, {String? cardId}) async {
+    final db = await _database.database;
+    await db.transaction((tx) async {
+      await tx.delete(
+        _cards,
+        where: 'user_id=? AND deck_id=?${cardId == null ? "" : " AND id=?"}',
+        whereArgs: [userId, deckId, ?cardId],
+      );
+      if (cardId == null) {
+        await tx.delete(
+          _decks,
+          where: 'user_id=? AND id=?',
+          whereArgs: [userId, deckId],
+        );
+      }
+    });
+  }
+
+  @override
+  Future<void> createDeck(
+    String userId,
+    String title, {
+    String? courseId,
+    String? deckId,
+  }) async {
     final name = FlashcardDeck.validateTitle(title);
     final db = await _database.database;
+    if (courseId != null &&
+        (await db.query(
+          'courses_local',
+          where: 'user_id=? AND id=?',
+          whereArgs: [userId, courseId],
+        )).isEmpty) {
+      throw const FormatException('Môn học không tồn tại.');
+    }
+    if (deckId != null) {
+      if (await db.update(
+            _decks,
+            {'title': name, 'course_id': courseId},
+            where: 'user_id=? AND id=?',
+            whereArgs: [userId, deckId],
+          ) !=
+          1) {
+        throw StateError('Missing deck');
+      }
+      return;
+    }
     await db.insert(_decks, {
+      'course_id': courseId,
       'user_id': userId,
       'id': const Uuid().v4(),
       'title': name,

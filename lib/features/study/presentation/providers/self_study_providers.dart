@@ -1,3 +1,6 @@
+import '../../domain/exam_review_plan.dart';
+import 'study_schedule_providers.dart';
+import '../../data/review_calendar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/injection_container.dart';
@@ -60,3 +63,13 @@ final reviewExamsProvider = FutureProvider.autoDispose.family((
   exams.sort((a, b) => a.exam.startsAt.compareTo(b.exam.startsAt));
   return exams;
 });
+
+final reviewBusyProvider = FutureProvider.autoDispose
+    .family<BusyCalendar, (String, String)>((ref, key) async {
+      final events = await ref.watch(scheduleEventsProvider(key.$1).future);
+      return ReviewCalendar(sl()).load(
+        key.$1,
+        key.$2,
+        events.getOrElse((_) => throw StateError('Không tải được lịch học.')),
+      );
+    });

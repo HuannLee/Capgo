@@ -1,3 +1,4 @@
+import 'package:url_launcher/url_launcher.dart';
 import 'package:path/path.dart' as p;
 import 'package:open_filex/open_filex.dart';
 import '../../core/network/network_info.dart';
@@ -18,32 +19,40 @@ import '../auth/presentation/controllers/auth_controller.dart';
 import 'document_store.dart';
 import 'library_view.dart';
 
+final courseLibraryRevision = Provider.autoDispose.family<Object, String>(
+  (ref, id) => Object(),
+);
 final _online = StreamProvider.autoDispose<bool>(
   (ref) => sl<NetworkInfo>().onStatusChange,
 );
-Future<DocumentStore> _store(String owner) async =>
+Future<DocumentStore> libraryStore(String owner) async =>
     DocumentStore(await sl<AppDatabase>().database, owner);
-final _documents = FutureProvider.autoDispose.family<List<RowData>, String>(
-  (ref, id) async => (await _store(id)).list(),
-);
+final libraryDocuments = FutureProvider.autoDispose
+    .family<List<RowData>, String>(
+      (ref, id) async => (await libraryStore(id)).list(),
+    );
 
 class LibraryScreen extends ConsumerWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({super.key, this.courseId, this.ownerId});
+  final String? courseId, ownerId;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final owner = ref.watch(authControllerProvider.select((s) => s.user?.id));
-    if (owner == null || owner.isEmpty) {
+    if (owner == null ||
+        owner.isEmpty ||
+        (ownerId != null && ownerId != owner)) {
       return Scaffold(
         appBar: AppBar(),
         body: const Center(child: Text('Đăng nhập để xem tài liệu')),
       );
     }
-    return _Library(owner, key: ValueKey(owner));
+    return _Library(owner, courseId: courseId, key: ValueKey(owner));
   }
 }
 
 class _Library extends ConsumerStatefulWidget {
-  const _Library(this.owner, {super.key});
+  const _Library(this.owner, {super.key, this.courseId});
+  final String? courseId;
   final String owner;
   @override
   ConsumerState<_Library> createState() => _LibraryState();
@@ -56,11 +65,12 @@ class _LibraryState extends ConsumerState<_Library> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final store = await _store(widget.owner);
+      final store = await libraryStore(widget.owner);
       if (!mounted) return;
       await action(store);
       if (mounted) {
-        ref.invalidate(_documents(widget.owner));
+        ref.invalidate(libraryDocuments(widget.owner));
+        ref.invalidate(courseLibraryRevision(widget.owner));
         sync();
       }
     } catch (e) {
@@ -97,10 +107,10 @@ class _LibraryState extends ConsumerState<_Library> {
     }
     syncing = true;
     try {
-      final store = await _store(widget.owner);
+      final store = await libraryStore(widget.owner);
       final ok = await DocumentSync(store).run();
       if (mounted) {
-        if (ok) ref.invalidate(_documents(widget.owner));
+        if (ok) ref.invalidate(libraryDocuments(widget.owner));
         if (report) {
           final pending = (await store.list()).any((e) => e['pending'] == 1);
           if (mounted) {
@@ -126,62 +136,6 @@ class _LibraryState extends ConsumerState<_Library> {
     }
   }
 
-  Future<void> open(DocumentStore store, RowData row, [int? start]) async {
-    final current = await store.find(row['id']!);
-    if (!mounted || current == null) return;
-    if (['note', 'mindmap', 'ocr'].contains(current['doc_type'])) {
-      await editor(store, current);
-      return;
-    }
-    final file = await localFile(current);
-    if (!mounted) return;
-    if (current['doc_type'] == 'pdf') {
-      await push<void>(context, Reader(store, current, start: start));
-    } else if ([
-      '.jpg',
-      '.png',
-    ].contains(p.extension(file.path).toLowerCase())) {
-      await push<void>(
-        context,
-        Builder(
-          builder: (c) => page(
-            c,
-            current['title'] as String,
-            Center(
-              child: InteractiveViewer(
-                maxScale: 6,
-                child: Image.file(
-                  file,
-                  errorBuilder: (_, _, _) => const Text('Không đọc được ảnh.'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    } else {
-      final result = await OpenFilex.open(file.path);
-      if (mounted && result.type != ResultType.done) {
-        message(context, 'Cần ứng dụng hỗ trợ định dạng này để mở file.');
-      }
-    }
-  }
-
-  Future<void> editor(DocumentStore store, RowData row) async {
-    final courses = await store.courses(), rows = await store.list();
-    if (!mounted) return;
-    await push<void>(
-      context,
-      Editor(store, row, courses, rows, (r, n) async {
-        try {
-          await open(store, r, n);
-        } catch (_) {
-          if (mounted) message(context, 'Không mở được tài liệu liên kết.');
-        }
-      }),
-    );
-  }
-
   Future<void> add(DocumentStore store) async {
     final selection = await options(context, {
       'file': 'Nhập tài liệu',
@@ -197,11 +151,12 @@ class _LibraryState extends ConsumerState<_Library> {
     }
     final rows = await store.list(), courses = await store.courses();
     if (!mounted) return;
+    final course = courses.where((r) => r['id'] == widget.courseId).firstOrNull;
     if (selection == 'file' || selection == 'ocr') {
       final done = await push<bool>(
         context,
         selection == 'file'
-            ? ImportPage(store, rows, courses)
+            ? ImportPage(store, rows, courses, initialCourse: course)
             : Scanner(store, rows, courses),
       );
       if (done == true && mounted) {
@@ -213,10 +168,14 @@ class _LibraryState extends ConsumerState<_Library> {
         selection == 'note' ? 'Tiêu đề ghi chú' : 'Chủ đề trung tâm',
       );
       if (name == null || !mounted) return;
-      await editor(store, {
+      await editDocument(context, store, {
         'id': newId(),
         'user_id': store.owner,
         'doc_type': selection,
+        if (course != null) ...{
+          'course_id': course['id'],
+          'course_name': course['name'],
+        },
         'title': name,
         'access_level': 'private',
       });
@@ -224,7 +183,7 @@ class _LibraryState extends ConsumerState<_Library> {
   }
 
   Future<void> more(DocumentStore store, RowData row) async {
-    final received = row['remote_owner'] != null;
+    final received = !personalDocument(row);
     final option = await options(context, {
       'open': 'Mở · ${row['title']}',
       if (!received) 'edit': 'Thông tin · Đổi tên · Thư mục · Quyền',
@@ -242,7 +201,7 @@ class _LibraryState extends ConsumerState<_Library> {
     if (option == null || !mounted) return;
     switch (option) {
       case 'open':
-        await open(store, row);
+        await openDocument(context, store, row);
       case 'sync':
         await sync(report: true);
       case 'edit':
@@ -276,19 +235,104 @@ class _LibraryState extends ConsumerState<_Library> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = _documents(widget.owner);
+    final provider = libraryDocuments(widget.owner);
     ref.listen(_online, (previous, next) {
       if (next.asData?.value == true && previous?.asData?.value == false) {
         sync();
       }
     });
     return LibraryView(
-      documents: ref.watch(provider),
+      documents: ref
+          .watch(provider)
+          .whenData(
+            (rows) => widget.courseId == null
+                ? rows
+                : documentsForCourse(rows, widget.owner, widget.courseId!),
+          ),
       onRetry: () => ref.invalidate(provider),
       onAdd: busy ? null : () => change(add),
-      onOpen: (row) => change((store) => open(store, row)),
+      onOpen: (row) => change((store) => openDocument(context, store, row)),
       onMore: (row) => change((store) => more(store, row)),
       onSave: busy ? null : (row) => change((store) => store.toggle(row)),
     );
   }
+}
+
+Future<void> openDocument(
+  BuildContext context,
+  DocumentStore store,
+  RowData row, [
+  int? start,
+]) async {
+  final current = await store.find(row['id']!);
+  if (!context.mounted || current == null) return;
+  if (['note', 'mindmap', 'ocr'].contains(current['doc_type'])) {
+    await editDocument(context, store, current);
+    return;
+  }
+  if (current['local_path'] == null && current['file_url'] is String) {
+    final uri = Uri.tryParse(current['file_url'] as String);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      throw const FormatException('Liên kết không hợp lệ.');
+    }
+    if (!await sl<NetworkInfo>().isConnected) {
+      throw const FormatException('Đang offline. Cần Internet để mở liên kết.');
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      throw const FormatException('Không mở được liên kết.');
+    }
+    return;
+  }
+  final file = await localFile(current);
+  if (!context.mounted) return;
+  if (current['doc_type'] == 'pdf') {
+    await push<void>(context, Reader(store, current, start: start));
+  } else if (['.jpg', '.png'].contains(p.extension(file.path).toLowerCase())) {
+    await push<void>(
+      context,
+      Builder(
+        builder: (c) => page(
+          c,
+          current['title'] as String,
+          Center(
+            child: InteractiveViewer(
+              maxScale: 6,
+              child: Image.file(
+                file,
+                errorBuilder: (_, _, _) => const Text('Không đọc được ảnh.'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  } else {
+    final result = await OpenFilex.open(file.path);
+    if (context.mounted && result.type != ResultType.done) {
+      message(context, 'Cần ứng dụng hỗ trợ định dạng này để mở file.');
+    }
+  }
+}
+
+Future<void> editDocument(
+  BuildContext context,
+  DocumentStore store,
+  RowData row,
+) async {
+  final courses = await store.courses(), rows = await store.list();
+  if (!context.mounted) return;
+  await push<void>(
+    context,
+    Editor(store, row, courses, rows, (r, n) async {
+      try {
+        await openDocument(context, store, r, n);
+      } catch (_) {
+        if (context.mounted) {
+          message(context, 'Không mở được tài liệu liên kết.');
+        }
+      }
+    }),
+  );
 }

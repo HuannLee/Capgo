@@ -4,6 +4,55 @@ import 'package:capgo/features/study/domain/pomodoro.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Tránh xung đột, tiếp giáp, thời lượng riêng và giữ hoàn thành', () {
+    final now = DateTime(2027, 3, 1, 8);
+    final exam = Exam(
+      id: 'a',
+      courseName: 'SQL',
+      startsAt: DateTime(2027, 3, 1, 10),
+    );
+    ExamReviewPlan build({ExamReviewPlan? previous, int limit = 60}) =>
+        ExamReviewPlan.build(
+          profile: (
+            exam: exam,
+            details: const ExamDetails(
+              topics: 'A\nB\nC',
+              checklist: [ExamChecklistItem(title: 'C', completed: true)],
+            ),
+          ),
+          now: now,
+          minutesPerDay: limit,
+          weekdays: {1},
+          windowStart: 480,
+          windowEnd: 720,
+          durations: {'A': 20, 'B': 35},
+          previous: previous,
+          busy: (_) => [
+            (
+              start: now.add(const Duration(minutes: 20)),
+              end: now.add(const Duration(minutes: 80)),
+            ),
+          ],
+        );
+    final p = build();
+    expect(p.slots.map((s) => s.minutes), [20, 35]);
+    expect(p.slots.last.start, DateTime(2027, 3, 1, 9, 20));
+    expect(p.completed, contains('C'));
+    final next = build(previous: p.toggle('A', true));
+    expect(next.completed, containsAll(['A', 'C']));
+    expect(next.slots.where((s) => s.topic == 'A'), hasLength(1));
+    expect(
+      () => build(limit: 50),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'phút',
+          contains('35 phút'),
+        ),
+      ),
+    );
+  });
+
   late DateTime now;
   late PomodoroTimer timer;
 
