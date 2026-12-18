@@ -11,7 +11,7 @@ import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../controllers/profile_controller.dart';
 
-/// Menu điều hướng cá nhân (hỗ trợ VI/EN, Dark Mode, Hồ sơ, Xóa tài khoản & Đăng xuất).
+/// Menu điều hướng cá nhân theo bố cục Bento & thẻ cài đặt rời (Paper & Coffee / Espresso Night).
 class MenuScreen extends ConsumerWidget {
   const MenuScreen({super.key});
 
@@ -161,13 +161,14 @@ class MenuScreen extends ConsumerWidget {
     final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
     final softFill =
         isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
+    final logoutBg =
+        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFEADBC8);
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
     final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
     final textPrimary =
         isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
     final secondaryText =
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final dividerColor = textPrimary.withValues(alpha: 0.08);
 
     final user = ref.watch(authControllerProvider).user;
     final profileAvatar =
@@ -175,6 +176,80 @@ class MenuScreen extends ConsumerWidget {
     final prefs = ref.watch(themeControllerProvider);
     final isDarkPref = prefs.themeMode == ThemeMode.dark;
     final l10n = AppStrings.fromLocale(prefs.locale);
+    final isEn = l10n.isEnglish;
+
+    final studentId = user?.studentId.trim().isNotEmpty == true
+        ? user!.studentId.trim()
+        : 'SV240001';
+    final className = user?.className.trim().isNotEmpty == true
+        ? user!.className.trim()
+        : 'CNTT 24A';
+
+    final shortcutItems = <_BentoItemData>[
+      _BentoItemData(
+        icon: Icons.people_outline_rounded,
+        title: isEn ? 'Friends' : 'Bạn bè',
+        subtitle: isEn ? 'Connect with peers' : 'Kết nối bạn học',
+        onTap: () => context.push('/chat/friends'),
+      ),
+      _BentoItemData(
+        icon: Icons.groups_2_outlined,
+        title: l10n.communityTitle,
+        subtitle: isEn ? 'Explore study groups' : 'Khám phá nhóm học',
+        onTap: () => context.push('/community'),
+      ),
+      _BentoItemData(
+        icon: Icons.chat_outlined,
+        title: isEn ? 'Group chat' : 'Nhóm chat',
+        subtitle: isEn ? 'Chat with your team' : 'Trò chuyện cùng nhóm',
+        onTap: () => context.go('/chat'),
+      ),
+      _BentoItemData(
+        icon: Icons.event_available_outlined,
+        title: isEn ? 'Events' : 'Sự kiện',
+        subtitle: isEn ? 'Workshops & clubs' : 'Workshop & câu lạc bộ',
+        onTap: () => context.push('/community/events'),
+      ),
+    ];
+
+    final studyUtilityItems = <_BentoItemData>[
+      _BentoItemData(
+        icon: Icons.calendar_today_outlined,
+        title: isEn ? 'Study & Schedule' : 'Lịch & Học tập',
+        subtitle: isEn ? 'Timetable, GPA, tasks' : 'Lịch học, deadline, GPA',
+        onTap: () => context.go('/utilities'),
+      ),
+      _BentoItemData(
+        icon: Icons.account_balance_wallet_outlined,
+        title: l10n.financeTitle,
+        subtitle: isEn ? 'Personal budget' : 'Ngân sách cá nhân',
+        onTap: () => context.push('/finance'),
+      ),
+      _BentoItemData(
+        icon: Icons.bookmark_border_rounded,
+        title: l10n.savedItemsTitle,
+        subtitle: isEn ? 'Bookmarked posts' : 'Bài viết & mục đã lưu',
+        onTap: () => context.push('/profile/saved'),
+      ),
+      _BentoItemData(
+        icon: Icons.search_rounded,
+        title: isEn ? 'Lost & Found' : 'Đồ thất lạc',
+        subtitle: isEn ? 'Search & report items' : 'Tìm và đăng tin',
+        onTap: () => context.push('/community/lost-found'),
+      ),
+      _BentoItemData(
+        icon: Icons.sports_esports_outlined,
+        title: isEn ? 'Games' : 'Giải trí',
+        subtitle: isEn ? 'Games & leaderboard' : 'Game & bảng xếp hạng',
+        onTap: () => context.go('/games'),
+      ),
+      _BentoItemData(
+        icon: Icons.badge_outlined,
+        title: isEn ? 'Edit profile' : 'Sửa hồ sơ',
+        subtitle: isEn ? 'Update student info' : 'Cập nhật thông tin',
+        onTap: () => context.push('/profile/edit'),
+      ),
+    ];
 
     return Scaffold(
       backgroundColor: canvas,
@@ -182,80 +257,364 @@ class MenuScreen extends ConsumerWidget {
         backgroundColor: canvas,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        titleSpacing: 16,
+        toolbarHeight: 62,
+        titleSpacing: 18,
         title: Text(
           l10n.menuTitle,
           style: TextStyle(
-            fontSize: 22,
+            fontSize: 26,
             fontWeight: FontWeight.w800,
-            letterSpacing: -0.4,
+            letterSpacing: -0.5,
             color: textPrimary,
           ),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Tooltip(
+              message: isEn ? 'Search' : 'Tìm kiếm',
+              child: Material(
+                color: softFill,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => context.push('/feed/search'),
+                  customBorder: const CircleBorder(),
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Icon(
+                      Icons.search_rounded,
+                      size: 20,
+                      color: primary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
         children: [
-          // Profile Summary Card
+          // Thẻ hồ sơ sinh viên nổi bật
+          _SurfaceCard(
+            surface: surface,
+            borderColor: borderColor,
+            isDark: isDark,
+            radius: 22,
+            onTap: () => context.push('/profile'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              child: Row(
+                children: [
+                  UserAvatar(
+                    avatarUrl: profileAvatar ?? user?.avatarUrl,
+                    fallbackName: user?.fullName ?? 'Nguyễn An',
+                    radius: 30,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user?.fullName ?? 'Nguyễn An',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '$studentId · ${isEn ? 'View profile' : 'Xem trang cá nhân'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: secondaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                isEn
+                                    ? '$className · CapGo Student Profile'
+                                    : '$className · Hồ sơ sinh viên CapGo',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: primary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 16,
+                              color: primary,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 22),
+          _SectionHeading(
+            title: isEn ? 'Your shortcuts' : 'Lối tắt của bạn',
+            color: textPrimary,
+          ),
+          const SizedBox(height: 12),
+          _BentoGrid(
+            items: shortcutItems,
+            surface: surface,
+            softFill: softFill,
+            borderColor: borderColor,
+            primary: primary,
+            textPrimary: textPrimary,
+            secondaryText: secondaryText,
+            isDark: isDark,
+          ),
+
+          const SizedBox(height: 22),
+          _SectionHeading(
+            title: isEn ? 'Study & utilities' : 'Học tập & tiện ích',
+            color: textPrimary,
+          ),
+          const SizedBox(height: 12),
+          _BentoGrid(
+            items: studyUtilityItems,
+            surface: surface,
+            softFill: softFill,
+            borderColor: borderColor,
+            primary: primary,
+            textPrimary: textPrimary,
+            secondaryText: secondaryText,
+            isDark: isDark,
+          ),
+
+          const SizedBox(height: 22),
+          _SectionHeading(
+            title: isEn ? 'Settings & support' : 'Cài đặt & hỗ trợ',
+            color: textPrimary,
+          ),
+          const SizedBox(height: 12),
+
+          // Danh sách thẻ cài đặt tách rời giống thiết kế mẫu
+          _SettingCardTile(
+            icon: Icons.verified_user_outlined,
+            title: l10n.privacySecurityTitle,
+            subtitle: isEn
+                ? 'Password, sessions, privacy controls'
+                : 'Mật khẩu, phiên đăng nhập, quyền riêng tư',
+            surface: surface,
+            softFill: softFill,
+            borderColor: borderColor,
+            iconColor: primary,
+            textPrimary: textPrimary,
+            secondaryText: secondaryText,
+            isDark: isDark,
+            onTap: () => context.push('/profile/privacy-security?tab=0'),
+          ),
+          const SizedBox(height: 10),
+          _SettingCardTile(
+            icon: Icons.settings_outlined,
+            title: l10n.appearanceLanguageTitle,
+            subtitle: isEn
+                ? 'Theme, display language & preferences'
+                : 'Giao diện, ngôn ngữ hiển thị',
+            surface: surface,
+            softFill: softFill,
+            borderColor: borderColor,
+            iconColor: primary,
+            textPrimary: textPrimary,
+            secondaryText: secondaryText,
+            isDark: isDark,
+            onTap: () => context.push('/profile/settings?tab=1'),
+          ),
+          const SizedBox(height: 10),
+          _SettingCardTile(
+            icon: Icons.notifications_none_rounded,
+            title: l10n.notificationsRemindersTitle,
+            subtitle: isEn
+                ? 'Class schedules, deadlines & alerts'
+                : 'Lịch học, deadline và nhắc nhở',
+            surface: surface,
+            softFill: softFill,
+            borderColor: borderColor,
+            iconColor: primary,
+            textPrimary: textPrimary,
+            secondaryText: secondaryText,
+            isDark: isDark,
+            onTap: () => context.push('/profile/settings?tab=0'),
+          ),
+          const SizedBox(height: 10),
+
+          // Thẻ công tắc Dark Mode nhanh
+          _SurfaceCard(
+            surface: surface,
+            borderColor: borderColor,
+            isDark: isDark,
+            radius: 20,
+            onTap: () {
+              ref.read(themeControllerProvider.notifier).setThemeMode(
+                    isDarkPref ? ThemeMode.light : ThemeMode.dark,
+                  );
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: softFill,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      isDarkPref
+                          ? Icons.dark_mode_outlined
+                          : Icons.light_mode_outlined,
+                      size: 21,
+                      color: primary,
+                    ),
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.darkModeTitle,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.darkModeSub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Switch(
+                    value: isDarkPref,
+                    activeThumbColor:
+                        isDark ? AppColors.darkBgMain : AppColors.bgWhite,
+                    activeTrackColor: primary,
+                    onChanged: (v) {
+                      ref.read(themeControllerProvider.notifier).setThemeMode(
+                            v ? ThemeMode.dark : ThemeMode.light,
+                          );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Thẻ đồng bộ dữ liệu offline
+          FutureBuilder<int>(
+            future: sl.isRegistered<SyncEngine>()
+                ? sl<SyncEngine>().getPendingCount()
+                : Future.value(0),
+            builder: (_, snap) => _SettingCardTile(
+              icon: Icons.sync_rounded,
+              title: l10n.syncNowTitle,
+              subtitle: l10n.syncQueueSub(snap.data ?? 0),
+              surface: surface,
+              softFill: softFill,
+              borderColor: borderColor,
+              iconColor: primary,
+              textPrimary: textPrimary,
+              secondaryText: secondaryText,
+              isDark: isDark,
+              onTap: () async {
+                if (sl.isRegistered<SyncEngine>()) {
+                  await sl<SyncEngine>().flushQueue();
+                }
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        isEn
+                            ? 'Offline LWW queue checked & synced'
+                            : 'Đã kiểm tra & đồng bộ hàng đợi Offline',
+                      ),
+                    ),
+                  );
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          _SettingCardTile(
+            icon: Icons.help_outline_rounded,
+            title: l10n.testingStatesTitle,
+            subtitle: l10n.testingStatesSub,
+            surface: surface,
+            softFill: softFill,
+            borderColor: borderColor,
+            iconColor: primary,
+            textPrimary: textPrimary,
+            secondaryText: secondaryText,
+            isDark: isDark,
+            onTap: () => context.push('/testing-states'),
+          ),
+
+          const SizedBox(height: 20),
+
+          // Nút Đăng xuất nền kem ấm theo thiết kế mẫu
           Material(
-            color: surface,
+            color: logoutBg,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: borderColor),
+              borderRadius: BorderRadius.circular(18),
+              side: isDark
+                  ? BorderSide(color: borderColor)
+                  : BorderSide.none,
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => context.push('/profile'),
+              onTap: () => _confirmLogout(context, ref, l10n),
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
                 child: Row(
                   children: [
-                    UserAvatar(
-                      avatarUrl: profileAvatar ?? user?.avatarUrl,
-                      fallbackName: user?.fullName ?? 'Nguyễn An',
-                      radius: 26,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            user?.fullName ?? 'Nguyễn An',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${user?.studentId ?? 'SV240001'} · ${user?.className ?? 'CNTT 24A'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: secondaryText,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: softFill,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: secondaryText,
+                    Icon(Icons.logout_rounded, size: 20, color: primary),
+                    const SizedBox(width: 10),
+                    Text(
+                      l10n.logout,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: primary,
                       ),
                     ),
                   ],
@@ -264,263 +623,27 @@ class MenuScreen extends ConsumerWidget {
             ),
           ),
 
-          const SizedBox(height: 18),
-          _SectionLabel(
-            text: l10n.isEnglish
-                ? 'PERSONAL & UTILITIES'
-                : 'CÁ NHÂN & TIỆN ÍCH',
-            color: secondaryText,
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
 
-          // Personal & Utilities Group
-          _MenuGroupCard(
-            surface: surface,
-            borderColor: borderColor,
-            children: [
-              _MenuNavTile(
-                icon: Icons.person_outline_rounded,
-                title: l10n.viewProfile,
-                subtitle: l10n.viewProfileSub,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/profile'),
+          // Nút Xóa tài khoản tinh gọn (giữ đúng chuẩn Apple/Google Data Safety)
+          Center(
+            child: TextButton.icon(
+              onPressed: () => _confirmDeleteAccount(context, ref, l10n),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                shape: const StadiumBorder(),
               ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.badge_outlined,
-                title: l10n.editProfileTitle,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/profile/edit'),
-              ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.bookmark_border_rounded,
-                title: l10n.savedItemsTitle,
-                subtitle: l10n.savedItemsSub,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/profile/saved'),
-              ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.account_balance_wallet_outlined,
-                title: l10n.financeTitle,
-                subtitle: l10n.financeSub,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/finance'),
-              ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.groups_2_outlined,
-                title: l10n.communityTitle,
-                subtitle: l10n.communitySub,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/community'),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-          _SectionLabel(
-            text: l10n.isEnglish ? 'SETTINGS & SYSTEM' : 'CÀI ĐẶT & HỆ THỐNG',
-            color: secondaryText,
-          ),
-          const SizedBox(height: 8),
-
-          // Settings & System Group
-          _MenuGroupCard(
-            surface: surface,
-            borderColor: borderColor,
-            children: [
-              SwitchListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 4,
+              icon: const Icon(Icons.delete_forever_outlined, size: 18),
+              label: Text(
+                l10n.deleteAccount,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
-                secondary: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: softFill,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    isDarkPref
-                        ? Icons.dark_mode_outlined
-                        : Icons.light_mode_outlined,
-                    size: 19,
-                    color: primary,
-                  ),
-                ),
-                title: Text(
-                  l10n.darkModeTitle,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
-                  ),
-                ),
-                subtitle: Text(
-                  l10n.darkModeSub,
-                  style: TextStyle(fontSize: 12, color: secondaryText),
-                ),
-                value: isDarkPref,
-                activeThumbColor: primary,
-                onChanged: (v) {
-                  ref.read(themeControllerProvider.notifier).setThemeMode(
-                        v ? ThemeMode.dark : ThemeMode.light,
-                      );
-                },
               ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.palette_outlined,
-                title: l10n.appearanceLanguageTitle,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/profile/settings?tab=1'),
-              ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.notifications_none_rounded,
-                title: l10n.notificationsRemindersTitle,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/profile/settings?tab=0'),
-              ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.shield_outlined,
-                title: l10n.privacySecurityTitle,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/profile/privacy-security?tab=0'),
-              ),
-              _MenuDivider(color: dividerColor),
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 4,
-                ),
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: softFill,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(Icons.sync_outlined, size: 19, color: primary),
-                ),
-                title: Text(
-                  l10n.syncNowTitle,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
-                  ),
-                ),
-                subtitle: FutureBuilder<int>(
-                  future: sl.isRegistered<SyncEngine>()
-                      ? sl<SyncEngine>().getPendingCount()
-                      : Future.value(0),
-                  builder: (_, snap) => Text(
-                    l10n.syncQueueSub(snap.data ?? 0),
-                    style: TextStyle(fontSize: 12, color: secondaryText),
-                  ),
-                ),
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: secondaryText,
-                ),
-                onTap: () async {
-                  if (sl.isRegistered<SyncEngine>()) {
-                    await sl<SyncEngine>().flushQueue();
-                  }
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          l10n.isEnglish
-                              ? 'Offline LWW queue checked & synced'
-                              : 'Đã kiểm tra & đồng bộ hàng đợi Offline',
-                        ),
-                      ),
-                    );
-                  }
-                },
-              ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.bug_report_outlined,
-                title: l10n.testingStatesTitle,
-                subtitle: l10n.testingStatesSub,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                onTap: () => context.push('/testing-states'),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-          _SectionLabel(
-            text: l10n.isEnglish ? 'ACCOUNT' : 'TÀI KHOẢN',
-            color: secondaryText,
-          ),
-          const SizedBox(height: 8),
-
-          // Account Actions Group
-          _MenuGroupCard(
-            surface: surface,
-            borderColor: borderColor,
-            children: [
-              _MenuNavTile(
-                icon: Icons.logout_rounded,
-                title: l10n.logout,
-                iconBg: softFill,
-                iconColor: primary,
-                textPrimary: textPrimary,
-                secondaryText: secondaryText,
-                showChevron: false,
-                onTap: () => _confirmLogout(context, ref, l10n),
-              ),
-              _MenuDivider(color: dividerColor),
-              _MenuNavTile(
-                icon: Icons.delete_forever_outlined,
-                title: l10n.deleteAccount,
-                iconBg: AppColors.danger.withValues(alpha: isDark ? 0.2 : 0.12),
-                iconColor: AppColors.danger,
-                textPrimary: AppColors.danger,
-                secondaryText: secondaryText,
-                showChevron: false,
-                isBoldTitle: true,
-                onTap: () => _confirmDeleteAccount(context, ref, l10n),
-              ),
-            ],
+            ),
           ),
         ],
       ),
@@ -528,22 +651,22 @@ class MenuScreen extends ConsumerWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  final String text;
+class _SectionHeading extends StatelessWidget {
+  final String title;
   final Color color;
 
-  const _SectionLabel({required this.text, required this.color});
+  const _SectionHeading({required this.title, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4),
+      padding: const EdgeInsets.only(left: 2),
       child: Text(
-        text,
+        title,
         style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.7,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.3,
           color: color,
         ),
       ),
@@ -551,109 +674,297 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _MenuGroupCard extends StatelessWidget {
+class _SurfaceCard extends StatelessWidget {
   final Color surface;
   final Color borderColor;
-  final List<Widget> children;
+  final bool isDark;
+  final double radius;
+  final VoidCallback? onTap;
+  final Widget child;
 
-  const _MenuGroupCard({
+  const _SurfaceCard({
     required this.surface,
     required this.borderColor,
-    required this.children,
+    required this.isDark,
+    required this.radius,
+    required this.child,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: borderColor),
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: borderColor, width: 0.9),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: children),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(radius),
+        clipBehavior: Clip.antiAlias,
+        child: onTap != null
+            ? InkWell(onTap: onTap, child: child)
+            : child,
+      ),
     );
   }
 }
 
-class _MenuDivider extends StatelessWidget {
-  final Color color;
+class _BentoItemData {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
 
-  const _MenuDivider({required this.color});
+  const _BentoItemData({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+}
+
+class _BentoGrid extends StatelessWidget {
+  final List<_BentoItemData> items;
+  final Color surface;
+  final Color softFill;
+  final Color borderColor;
+  final Color primary;
+  final Color textPrimary;
+  final Color secondaryText;
+  final bool isDark;
+
+  const _BentoGrid({
+    required this.items,
+    required this.surface,
+    required this.softFill,
+    required this.borderColor,
+    required this.primary,
+    required this.textPrimary,
+    required this.secondaryText,
+    required this.isDark,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Divider(
-      height: 1,
-      thickness: 1,
-      indent: 64,
-      endIndent: 14,
-      color: color,
+    final rows = <Widget>[];
+    for (var i = 0; i < items.length; i += 2) {
+      final first = items[i];
+      final second = i + 1 < items.length ? items[i + 1] : null;
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _BentoCard(
+                  data: first,
+                  surface: surface,
+                  softFill: softFill,
+                  borderColor: borderColor,
+                  primary: primary,
+                  textPrimary: textPrimary,
+                  secondaryText: secondaryText,
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: second != null
+                    ? _BentoCard(
+                        data: second,
+                        surface: surface,
+                        softFill: softFill,
+                        borderColor: borderColor,
+                        primary: primary,
+                        textPrimary: textPrimary,
+                        secondaryText: secondaryText,
+                        isDark: isDark,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (i + 2 < items.length) {
+        rows.add(const SizedBox(height: 11));
+      }
+    }
+
+    return Column(children: rows);
+  }
+}
+
+class _BentoCard extends StatelessWidget {
+  final _BentoItemData data;
+  final Color surface;
+  final Color softFill;
+  final Color borderColor;
+  final Color primary;
+  final Color textPrimary;
+  final Color secondaryText;
+  final bool isDark;
+
+  const _BentoCard({
+    required this.data,
+    required this.surface,
+    required this.softFill,
+    required this.borderColor,
+    required this.primary,
+    required this.textPrimary,
+    required this.secondaryText,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _SurfaceCard(
+      surface: surface,
+      borderColor: borderColor,
+      isDark: isDark,
+      radius: 20,
+      onTap: data.onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: softFill,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(data.icon, size: 20, color: primary),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    data.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                      color: textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 11),
+            Text(
+              data.subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: secondaryText,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-class _MenuNavTile extends StatelessWidget {
+class _SettingCardTile extends StatelessWidget {
   final IconData icon;
   final String title;
-  final String? subtitle;
-  final Color iconBg;
+  final String subtitle;
+  final Color surface;
+  final Color softFill;
+  final Color borderColor;
   final Color iconColor;
   final Color textPrimary;
   final Color secondaryText;
-  final bool showChevron;
-  final bool isBoldTitle;
+  final bool isDark;
   final VoidCallback onTap;
 
-  const _MenuNavTile({
+  const _SettingCardTile({
     required this.icon,
     required this.title,
-    this.subtitle,
-    required this.iconBg,
+    required this.subtitle,
+    required this.surface,
+    required this.softFill,
+    required this.borderColor,
     required this.iconColor,
     required this.textPrimary,
     required this.secondaryText,
-    this.showChevron = true,
-    this.isBoldTitle = false,
+    required this.isDark,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: iconBg,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        alignment: Alignment.center,
-        child: Icon(icon, size: 19, color: iconColor),
-      ),
-      title: Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: isBoldTitle ? FontWeight.w700 : FontWeight.w600,
-          color: textPrimary,
-        ),
-      ),
-      subtitle: subtitle != null
-          ? Text(
-              subtitle!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: secondaryText),
-            )
-          : null,
-      trailing: showChevron
-          ? Icon(Icons.chevron_right_rounded, size: 20, color: secondaryText)
-          : null,
+    return _SurfaceCard(
+      surface: surface,
+      borderColor: borderColor,
+      isDark: isDark,
+      radius: 20,
       onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: softFill,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 21, color: iconColor),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
