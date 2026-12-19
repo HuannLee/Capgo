@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fpdart/fpdart.dart' show Either, Unit;
 import 'package:intl/intl.dart';
 
-import '../../../../core/constants/app_colors.dart';
+import 'schedule_ui.dart';
 import '../../../../core/errors/failures.dart';
 import '../../domain/schedule_event.dart';
 import '../widgets/schedule_event_appearance.dart';
@@ -33,67 +33,15 @@ class _StudyEventDetailScreenState extends State<StudyEventDetailScreen> {
   Future<void> _confirmDelete(
     Future<Either<Failure, Unit>> Function(String) delete,
   ) async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-
     final isSeries = _event.repeat != ScheduleRepeat.none;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: borderColor),
-        ),
-        title: Text(
-          isSeries ? 'Xóa cả chuỗi sự kiện?' : 'Xóa sự kiện?',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: textPrimary,
-          ),
-        ),
-        content: Text(
-          isSeries
-              ? 'Thao tác này sẽ xóa cả chuỗi “${_event.title}”.'
-              : 'Bạn có muốn xóa sự kiện “${_event.title}”?',
-          style: TextStyle(
-            fontSize: 13.5,
-            height: 1.45,
-            color: secondaryText,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            style: TextButton.styleFrom(foregroundColor: secondaryText),
-            child: const Text(
-              'Hủy',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(
-              backgroundColor: AppColors.danger.withValues(
-                alpha: isDark ? 0.22 : 0.12,
-              ),
-              foregroundColor: AppColors.danger,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              shape: const StadiumBorder(),
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(
-              isSeries ? 'Xóa cả chuỗi' : 'Xóa',
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
+    final confirmed = await scheduleDialog(
+      context,
+      deleting: true,
+      title: isSeries ? 'Xóa cả chuỗi sự kiện?' : 'Xóa sự kiện?',
+      message: isSeries
+          ? 'Thao tác này sẽ xóa cả chuỗi “${_event.title}”.\nBạn có chắc muốn tiếp tục?'
+          : 'Sự kiện ${_event.title} sẽ bị xóa.\nBạn có chắc muốn tiếp tục?',
+      confirm: isSeries ? 'Xóa cả chuỗi' : 'Xóa',
     );
     if (!mounted || confirmed != true) return;
 
@@ -110,28 +58,13 @@ class _StudyEventDetailScreenState extends State<StudyEventDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final canvas = isDark ? AppColors.darkBgMain : AppColors.bgMain;
-    final surface = isDark ? AppColors.darkSurface : AppColors.bgWhite;
-    final softFill =
-        isDark ? AppColors.darkSurfaceElevated : const Color(0xFFF2EAE0);
-    final warmFill =
-        isDark ? AppColors.darkSurfaceElevated : AppColors.bgWarm;
-    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.primary;
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final dividerColor = textPrimary.withValues(alpha: 0.08);
-
     final occurrence = _event.occurrenceAt(_occurrenceDayOffset);
     final start = occurrence.start;
     final end = occurrence.end;
     final onEdit = widget.onEdit;
     final onDelete = widget.onDelete;
     final metadata = _event.metadata;
-    final accent = scheduleEventColor(metadata.colorHex) ?? primary;
+    final accent = scheduleEventColor(metadata.colorHex) ?? coffee;
     final dateFormat = DateFormat('dd/MM/yyyy');
     final timeFormat = DateFormat('HH:mm');
     final endLabel = end == null
@@ -140,313 +73,210 @@ class _StudyEventDetailScreenState extends State<StudyEventDetailScreen> {
         ? timeFormat.format(end)
         : DateFormat('dd/MM/yyyy HH:mm').format(end);
 
+    Future<void> edit() async {
+      if (onEdit == null || _deleting) return;
+      final saved = await onEdit(_event);
+      if (mounted && saved != null) {
+        setState(() {
+          if (_event.repeat != saved.repeat ||
+              !DateUtils.isSameDay(
+                _event.start.toLocal(),
+                saved.start.toLocal(),
+              )) {
+            _occurrenceDayOffset = 0;
+          }
+          _event = saved;
+        });
+      }
+    }
+
+    final change = onEdit == null || _deleting ? null : edit;
     return PopScope(
       canPop: !_deleting,
-      child: Scaffold(
-        backgroundColor: canvas,
-        appBar: AppBar(
-          backgroundColor: canvas,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          title: Text(
-            'Chi tiết sự kiện',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: textPrimary,
-            ),
-          ),
-          actions: [
-            if (onEdit != null)
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: primary),
-                onPressed: _deleting
-                    ? null
-                    : () async {
-                        final saved = await onEdit(_event);
-                        if (mounted && saved != null) {
-                          setState(() {
-                            if (_event.repeat != saved.repeat ||
-                                !DateUtils.isSameDay(
-                                  _event.start.toLocal(),
-                                  saved.start.toLocal(),
-                                )) {
-                              _occurrenceDayOffset = 0;
-                            }
-                            _event = saved;
-                          });
-                        }
-                      },
-                child: const Text(
-                  'Sửa',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            if (onDelete != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.danger,
-                  ),
-                  onPressed: _deleting ? null : () => _confirmDelete(onDelete),
-                  child: Text(
-                    _deleting ? 'Đang xóa…' : 'Xóa',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        body: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
-            28 + MediaQuery.paddingOf(context).bottom,
-          ),
+      child: SchedulePage(
+        title: 'Chi tiết sự kiện',
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Hero Event Title Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: warmFill,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: borderColor),
-              ),
-              child: Row(
+            const SizedBox(height: 18),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Stack(
                 children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: accent.withValues(alpha: 0.35),
-                        width: 0.9,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      scheduleEventIcon(metadata.iconName),
-                      size: 22,
-                      color: accent,
-                    ),
+                  const SizedBox(
+                    height: 124,
+                    width: double.infinity,
+                    child: CustomPaint(painter: _Bookshelf()),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      _event.title,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.25,
-                        height: 1.3,
-                        color: textPrimary,
+                  Positioned(
+                    left: 12,
+                    bottom: 10,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 28,
+                          vertical: 7,
+                        ),
+                        child: Text(
+                          scheduleEventIcons[metadata.iconName]?.label ??
+                              'Lịch',
+                          style: bold(10.5, Colors.white),
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-
-            if (metadata.notes.trim().isNotEmpty) ...[
-              const SizedBox(height: 14),
+            const SizedBox(height: 16),
+            Text(_event.title, style: bold(24, context.ink)),
+            const SizedBox(height: 21),
+            if (metadata.notes.isNotEmpty) ...[
+              Text('Ghi chú', style: bold(16)),
+              const SizedBox(height: 11),
               Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(minHeight: 86),
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: borderColor),
+                  color: context.tile,
+                  border: Border.all(color: context.line),
+                  borderRadius: BorderRadius.circular(15),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: softFill,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.notes_rounded,
-                            size: 17,
-                            color: primary,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'Ghi chú',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      metadata.notes,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.5,
-                        color: textPrimary,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  metadata.notes,
+                  style: const TextStyle(fontSize: 12.5, height: 1.7),
                 ),
               ),
+              const SizedBox(height: 21),
             ],
-
-            const SizedBox(height: 14),
-
-            // Schedule Info Card
-            Material(
-              color: surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: borderColor),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
+            ScheduleRow(
+              icon: Icons.calendar_month_outlined,
+              title: 'Ngày diễn ra',
+              subtitle: dateFormat.format(start),
+              onTap: change,
+            ),
+            const SizedBox(height: 10),
+            ScheduleRow(
+              icon: Icons.schedule,
+              title: 'Thời gian',
+              subtitle: timeFormat.format(start),
+              onTap: change,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 4,
                 children: [
-                  _EventInfoTile(
-                    icon: Icons.calendar_today_outlined,
-                    title: 'Ngày',
-                    value: dateFormat.format(start),
-                    iconBg: softFill,
-                    iconColor: primary,
-                    titleColor: secondaryText,
-                    valueColor: textPrimary,
+                  Text('Giờ kết thúc', style: bold(11)),
+                  Text(
+                    endLabel,
+                    style: TextStyle(color: context.muted, fontSize: 11),
                   ),
-                  _InfoDivider(color: dividerColor),
-                  _EventInfoTile(
-                    icon: Icons.access_time_rounded,
-                    title: 'Giờ bắt đầu',
-                    value: timeFormat.format(start),
-                    iconBg: softFill,
-                    iconColor: primary,
-                    titleColor: secondaryText,
-                    valueColor: textPrimary,
-                  ),
-                  _InfoDivider(color: dividerColor),
-                  _EventInfoTile(
-                    icon: Icons.access_time_filled_rounded,
-                    title: 'Giờ kết thúc',
-                    value: endLabel,
-                    iconBg: softFill,
-                    iconColor: primary,
-                    titleColor: secondaryText,
-                    valueColor: textPrimary,
-                  ),
-                  if (_event.repeat != ScheduleRepeat.none) ...[
-                    _InfoDivider(color: dividerColor),
-                    _EventInfoTile(
-                      icon: Icons.repeat_rounded,
-                      title: 'Lặp lại',
-                      value: _event.repeat.label,
-                      iconBg: softFill,
-                      iconColor: primary,
-                      titleColor: secondaryText,
-                      valueColor: textPrimary,
-                    ),
-                  ],
-                  _InfoDivider(color: dividerColor),
-                  _EventInfoTile(
-                    icon: Icons.notifications_outlined,
-                    title: 'Nhắc trước',
-                    value: _event.reminder.label,
-                    iconBg: softFill,
-                    iconColor: primary,
-                    titleColor: secondaryText,
-                    valueColor: textPrimary,
+                  Text('Nhắc trước', style: bold(11)),
+                  Text(
+                    _event.reminder.label,
+                    style: TextStyle(color: context.muted, fontSize: 11),
                   ),
                 ],
               ),
             ),
+            ScheduleRow(
+              icon: Icons.history,
+              title: 'Lặp lại',
+              subtitle: _event.repeat.label,
+              onTap: change,
+            ),
           ],
         ),
+        footer: onEdit == null && onDelete == null
+            ? null
+            : Row(
+                spacing: 12,
+                children: [
+                  if (onEdit != null)
+                    Expanded(child: ScheduleButton('Chỉnh sửa', change)),
+                  if (onDelete != null)
+                    Expanded(
+                      child: ScheduleButton(
+                        'Xóa sự kiện',
+                        _deleting ? null : () => _confirmDelete(onDelete),
+                        secondary: true,
+                      ),
+                    ),
+                ],
+              ),
       ),
     );
   }
 }
 
-class _EventInfoTile extends StatelessWidget {
-  const _EventInfoTile({
-    required this.icon,
-    required this.title,
-    required this.value,
-    required this.iconBg,
-    required this.iconColor,
-    required this.titleColor,
-    required this.valueColor,
-  });
-
-  final IconData icon;
-  final String title;
-  final String value;
-  final Color iconBg;
-  final Color iconColor;
-  final Color titleColor;
-  final Color valueColor;
-
+class _Bookshelf extends CustomPainter {
+  const _Bookshelf();
   @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: iconBg,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        alignment: Alignment.center,
-        child: Icon(icon, size: 18, color: iconColor),
-      ),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
-          color: titleColor,
-        ),
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Text(
-          value,
-          style: TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
-            color: valueColor,
-          ),
-        ),
-      ),
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 350, size.height / 124);
+    final paint = Paint();
+    void panel(double x, double y, double w, double h, int c) {
+      canvas.drawRect(Rect.fromLTWH(x, y, w, h), paint..color = Color(c));
+    }
+
+    panel(0, 0, 350, 124, 0xff583a28);
+    const colors = [
+      0xffb68152,
+      0xffcbad7e,
+      0xff8c4b37,
+      0xff736744,
+      0xffc5a679,
+      0xff6e8073,
+      0xffede0ba,
+    ];
+    for (int j = 0; j < 3; j++) {
+      final y = 38.0 + j * 42;
+      for (int i = 0; i < 45; i++) {
+        final x = 8.0 * i;
+        final h = 22.0 + (i * 17 + j * 5) % 15;
+        panel(x, y - h, 7, h, colors[(i * 4 + i ~/ 4 + j * 3) % 7]);
+        panel(x + 1, y - h + 4, 5, 1, 0x88fff2cb);
+        panel(x, y - 5, 7, 1, 0x66000000);
+      }
+      panel(0, y, 350, 5, 0xff99633a);
+      panel(0, y, 350, 1, 0xffd7ab7a);
+    }
+    for (int i = 0; i < 4; i++) {
+      panel(88.0 * i, 0, 6, 124, 0xff794c2c);
+    }
+    panel(0, 0, 165, 104, 0xffa57c51);
+    for (int i = 0; i < 3; i++) {
+      panel(i * 54.0, 0, 50, 55, 0xffffedc3);
+      panel(i * 54.0, 60, 50, 41, 0xfff6d7a4);
+    }
+    final glow = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0x99fff7cf), Color(0x00ffdb82)],
+      ).createShader(const Rect.fromLTWH(-100, -130, 380, 360));
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 350, 124), glow);
+    panel(0, 95, 209, 29, 0xffaa6e40);
+    panel(0, 95, 210, 5, 0xffe3b277);
+    for (int i = 0; i < 3; i++) {
+      panel(103 + i * 4.0, 87 - i * 8.0, 67, 8, colors[2 * i + 1]);
+      panel(106 + i * 4.0, 88 - i * 8.0, 64, 5, 0xffffebc5);
+    }
+    panel(77, 47, 3, 48, 0xff765132);
+    canvas.drawArc(
+      const Rect.fromLTWH(54, 29, 49, 44),
+      3.14159,
+      3.14159,
+      true,
+      paint..color = const Color(0xff819168),
     );
   }
-}
-
-class _InfoDivider extends StatelessWidget {
-  const _InfoDivider({required this.color});
-
-  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Divider(
-      height: 1,
-      thickness: 1,
-      indent: 64,
-      endIndent: 14,
-      color: color,
-    );
-  }
+  bool shouldRepaint(_Bookshelf oldDelegate) => false;
 }
