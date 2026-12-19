@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:capgo/core/errors/failures.dart';
 import 'package:capgo/features/auth/domain/entities/user_profile.dart';
 import 'package:capgo/features/auth/presentation/controllers/auth_controller.dart';
@@ -11,6 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:intl/intl.dart';
 import 'package:mocktail/mocktail.dart';
+
+part 'calendar_preview.dart';
 
 class _Repository extends Mock implements ScheduleRepository {}
 
@@ -35,6 +42,172 @@ class _AuthController extends AuthController {
 }
 
 void main() {
+  testWidgets('Lịch cuộn trên màn hình nhỏ, chữ lớn và giao diện tối', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 480);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final repo = _Repository();
+    when(
+      () => repo.list('u1'),
+    ).thenAnswer((_) async => right(<ScheduleEvent>[]));
+    await _openCalendar(tester, repo);
+    for (final label in ['Tuần', 'Tháng', 'Ngày']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    await tester.tap(find.byTooltip('Thêm sự kiện'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_titleField, 'Lịch học');
+    await tester.tap(find.text('Tiếp tục'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Lặp lại'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  if (const bool.fromEnvironment('CALENDAR_PREVIEW')) {
+    _previews();
+    testWidgets('05.02 PNG', (tester) async {
+      tester.view.devicePixelRatio = 2;
+      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.padding = FakeViewPadding(top: 92, bottom: 130);
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        final fonts = FontLoader('Roboto');
+        final files = Platform.isWindows
+            ? ['C:/Windows/Fonts/segoeui.ttf', 'C:/Windows/Fonts/segoeuib.ttf']
+            : ['assets/documents/roboto-regular.ttf'];
+        for (final path in files) {
+          fonts.addFont(File(path).readAsBytes().then(ByteData.sublistView));
+        }
+        await fonts.load();
+      });
+      final repository = _Repository();
+      final day = DateTime(2026, 10, 14);
+      final events = [
+        for (final e in [
+          ('Thiết kế UI/UX', 450, 540, '#A77751', 'Phòng A204'),
+          ('Ôn bài ở thư viện', 630, 690, '#367451', 'Tầng 2'),
+          ('Học nhóm CapGo', 840, 930, '#AD4C53', 'Thư viện · Nhóm UI/UX'),
+        ])
+          ScheduleEvent(
+            id: e.$1,
+            title: e.$1,
+            start: day.add(Duration(minutes: e.$2)),
+            end: day.add(Duration(minutes: e.$3)),
+            metadata: ScheduleEventMetadata(colorHex: e.$4, notes: e.$5),
+          ),
+      ];
+      when(() => repository.list('u1')).thenAnswer((_) async => right(events));
+      await _openCalendar(
+        tester,
+        repository,
+        now: () => DateTime(2026, 10, 14, 9, 41),
+      );
+      expect(find.text('Thứ Tư, 14 tháng 10'), findsOneWidget);
+      expect(find.text('3 lịch hẹn'), findsOneWidget);
+      double center(String label) => tester.getCenter(find.text(label)).dy;
+      final origin = center('07:00');
+      expect(origin, closeTo(306, 2));
+      for (int h = 8; h <= 15; h++) {
+        expect(
+          center('${h.toString().padLeft(2, '0')}:00'),
+          closeTo(origin + 49 * (h - 7), 0.1),
+        );
+      }
+      expect(center('09:41'), closeTo(origin + 49 * 161 / 60, 2));
+      for (final event in events) {
+        final card = tester.getRect(
+          find
+              .ancestor(
+                of: find.text(event.title),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        final end = event.end!;
+        for (final point in [(card.top, event.start), (card.bottom, end)]) {
+          expect(
+            point.$1,
+            closeTo(
+              origin + 49 * (point.$2.hour - 7 + point.$2.minute / 60),
+              2,
+            ),
+          );
+        }
+        final fmt = DateFormat('HH:mm');
+        for (final label in [
+          event.title,
+          '${fmt.format(event.start)} – ${fmt.format(end)}',
+        ]) {
+          final text = find.text(label);
+          final rect = tester.getRect(text);
+          expect(
+            card.contains(rect.topLeft) && card.contains(rect.bottomRight),
+            isTrue,
+          );
+          expect(rect.bottom, lessThan(779));
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: text, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse);
+        }
+      }
+      expect(tester.takeException(), isNull);
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byType(RepaintBoundary).first,
+      );
+      expect(boundary.size, const Size(390, 844));
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        final file = File('build/ui-preview/05.02.png');
+        await file.parent.create(recursive: true);
+        await file.writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+    });
+  }
+
+  testWidgets(
+    'Ngày đặt lịch trùng cạnh nhau và cập nhật vạch giờ khi đổi ngày',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final repository = _Repository();
+      final day = DateUtils.dateOnly(DateTime.now());
+      const title =
+          'Thảo luận phương án triển khai đồ án nhóm với giảng viên hướng dẫn';
+      when(() => repository.list('u1')).thenAnswer(
+        (_) async => right([
+          for (final label in [title, 'Lịch trùng'])
+            ScheduleEvent(
+              id: label,
+              title: label,
+              start: day.add(const Duration(hours: 8)),
+              end: day.add(const Duration(hours: 9, minutes: 30)),
+            ),
+        ]),
+      );
+      await _openCalendar(tester, repository);
+      final left = tester.getRect(find.text(title));
+      final rightCard = tester.getRect(find.text('Lịch trùng'));
+      expect(left.right, lessThan(rightCard.left));
+      expect(left.top, rightCard.top);
+      expect(find.byKey(const ValueKey('day-now')), findsOneWidget);
+      await selectDay(tester, DateUtils.addDaysToDate(day, 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('day-now')), findsNothing);
+      expect(find.text('0 lịch hẹn'), findsOneWidget);
+    },
+  );
   testWidgets('sửa sự kiện từ danh sách và hiển thị dữ liệu đã cập nhật', (
     tester,
   ) async {
@@ -65,25 +238,14 @@ void main() {
     await _openCalendar(tester, repository);
     await tester.tap(find.text('Học nhóm'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sửa'));
+    await tester.tap(find.text('Chỉnh sửa'));
     await tester.pumpAndSettle();
 
     expect(tester.widget<TextField>(_titleField).controller?.text, 'Học nhóm');
     final format = DateFormat('dd/MM/yyyy HH:mm');
-    final formScroll = find
-        .descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        )
-        .first;
-    await tester.scrollUntilVisible(
-      find.text(format.format(end)),
-      200,
-      scrollable: formScroll,
-    );
     expect(find.text(format.format(start)), findsOneWidget);
     expect(find.text(format.format(end)), findsOneWidget);
-    await tester.scrollUntilVisible(_titleField, -200, scrollable: formScroll);
+
     await tester.enterText(_titleField, '   ');
     await tester.tap(find.text('Lưu sự kiện'));
     await tester.pumpAndSettle();
@@ -145,13 +307,15 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> openDialog() async {
-      await tester.tap(find.text('Xóa'));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xóa sự kiện'));
       await tester.pumpAndSettle();
       expect(find.text('Xóa sự kiện?'), findsOneWidget);
     }
 
     final confirm = find.descendant(
-      of: find.byType(AlertDialog),
+      of: find.byType(Dialog),
       matching: find.text('Xóa'),
     );
     await openDialog();
@@ -171,7 +335,7 @@ void main() {
     await openDialog();
     await tester.tap(confirm);
     await tester.pumpAndSettle();
-    expect(find.text('Lịch học & Thời khóa biểu'), findsOneWidget);
+    expect(find.text('Lịch của bạn'), findsOneWidget);
     expect(find.text('Học nhóm'), findsNothing);
     expect(find.text('Ôn thi'), findsOneWidget);
     verify(() => repository.delete(userId: 'u1', eventId: 'e1')).called(2);
@@ -216,43 +380,35 @@ void main() {
 
     await _openCalendar(tester, repository);
     final format = DateFormat('dd/MM/yyyy');
-    expect(find.text(format.format(today)), findsOneWidget);
+    expect(find.bySemanticsLabel(format.format(today)), findsOneWidget);
     expect(find.text('Qua đêm'), findsOneWidget);
     expect(find.text('Lịch cũ'), findsOneWidget);
     expect(find.text('Kết thúc lúc nửa đêm'), findsNothing);
     expect(find.text('Lịch ngày mai'), findsNothing);
 
-    await tester.tap(find.text('Ngày trước'));
+    await selectDay(tester, yesterday);
     await tester.pumpAndSettle();
-    expect(find.text(format.format(yesterday)), findsOneWidget);
+    expect(find.bySemanticsLabel(format.format(yesterday)), findsOneWidget);
     expect(find.text('Qua đêm'), findsOneWidget);
     expect(find.text('Kết thúc lúc nửa đêm'), findsOneWidget);
     expect(find.text('Lịch cũ'), findsNothing);
 
-    await tester.tap(find.text('Ngày sau'));
+    await selectDay(tester, today);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ngày sau'));
+    await selectDay(tester, tomorrow);
     await tester.pumpAndSettle();
-    expect(find.text(format.format(tomorrow)), findsOneWidget);
+    expect(find.bySemanticsLabel(format.format(tomorrow)), findsOneWidget);
     expect(find.text('Lịch ngày mai'), findsOneWidget);
     expect(find.text('Qua đêm'), findsNothing);
 
-    await tester.tap(find.text('Thêm sự kiện'));
+    await tester.tap(find.byTooltip('Thêm sự kiện'));
     await tester.pumpAndSettle();
     await tester.enterText(_titleField, 'Lịch ngày mai');
     await tester.tap(find.text('Tiếp tục'));
     await tester.pumpAndSettle();
-    final startTile = find.ancestor(
-      of: find.text('Bắt đầu'),
-      matching: find.byType(ListTile),
-    );
     expect(
-      tester.widget<ListTile>(startTile).subtitle,
-      isA<Text>().having(
-        (text) => text.data,
-        'ngày bắt đầu',
-        startsWith(format.format(tomorrow)),
-      ),
+      find.bySemanticsLabel('Ngày ${format.format(tomorrow)}'),
+      findsOneWidget,
     );
   });
 
@@ -302,12 +458,14 @@ void main() {
 
     final format = DateFormat('dd/MM/yyyy');
     Finder heading(String weekday, DateTime day) =>
-        find.text('$weekday, ${format.format(day)}');
+        find.bySemanticsLabel('$weekday, ${format.format(day)}');
     final overnight = find.text('Học xuyên đêm');
     await tester.tap(find.text('Tuần'));
     await tester.pumpAndSettle();
     expect(
-      find.text('${format.format(monday)} – ${format.format(sunday)}'),
+      find.bySemanticsLabel(
+        '${format.format(monday)} – ${format.format(sunday)}',
+      ),
       findsOneWidget,
     );
     expect(heading('Thứ Hai', monday), findsOneWidget);
@@ -318,27 +476,27 @@ void main() {
     expect(find.text('Kết thúc lúc 00:00'), findsOneWidget);
     expect(find.text('Lịch thứ Hai'), findsNothing);
 
-    await tester.tap(find.text('Tuần sau'));
+    await tester.tap(find.byTooltip('Tuần sau'));
     await tester.pumpAndSettle();
     expect(
-      find.text('${format.format(nextMonday)} – ${format.format(nextSunday)}'),
+      find.bySemanticsLabel(
+        '${format.format(nextMonday)} – ${format.format(nextSunday)}',
+      ),
       findsOneWidget,
     );
-    final overnightY = tester.getTopLeft(overnight).dy;
+    await tester.ensureVisible(overnight);
+    await tester.pumpAndSettle();
     expect(
-      overnightY,
-      greaterThan(tester.getTopLeft(heading('Thứ Hai', nextMonday)).dy),
-    );
-    expect(
-      overnightY,
+      tester.getCenter(overnight).dx,
       lessThan(
         tester
-            .getTopLeft(
+            .getCenter(
               heading('Thứ Ba', DateUtils.addDaysToDate(nextMonday, 1)),
             )
-            .dy,
+            .dx,
       ),
     );
+
     expect(find.text('Kết thúc lúc 00:00'), findsNothing);
     expect(find.text('Lịch thứ Hai'), findsOneWidget);
 
@@ -347,16 +505,18 @@ void main() {
     expect(find.text('Chi tiết sự kiện'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tuần trước'));
+    await tester.tap(find.byTooltip('Tuần trước'));
     await tester.pumpAndSettle();
     expect(
-      find.text('${format.format(monday)} – ${format.format(sunday)}'),
+      find.bySemanticsLabel(
+        '${format.format(monday)} – ${format.format(sunday)}',
+      ),
       findsOneWidget,
     );
     await tester.tap(find.text('Ngày'));
     await tester.pumpAndSettle();
-    expect(find.text(format.format(today)), findsOneWidget);
-    expect(find.text('Ngày trước'), findsOneWidget);
+    expect(find.bySemanticsLabel(format.format(today)), findsOneWidget);
+    expect(find.text('CN'), findsOneWidget);
   });
   testWidgets('đổi tháng qua năm mới và chọn ngày có sự kiện qua đêm', (
     tester,
@@ -388,7 +548,8 @@ void main() {
     await _openCalendar(tester, repository);
 
     final dateFormat = DateFormat('dd/MM/yyyy');
-    final monthFormat = DateFormat('MM/yyyy');
+    Finder monthHeading(DateTime date) =>
+        find.text('Tháng ${date.month}, ${date.year}');
     Finder dayCell(DateTime day, {bool marked = false}) =>
         find.bySemanticsLabel(
           'Ngày ${dateFormat.format(day)}${marked ? ', có sự kiện' : ''}',
@@ -396,20 +557,20 @@ void main() {
 
     await tester.tap(find.text('Tháng'));
     await tester.pumpAndSettle();
-    expect(find.text(monthFormat.format(today)), findsOneWidget);
+    expect(monthHeading(today), findsNWidgets(2));
     final moves = today.month <= 6 ? today.month : 12 - today.month;
     final direction = today.month <= 6 ? 'Tháng trước' : 'Tháng sau';
     for (var i = 0; i < moves; i++) {
-      await tester.tap(find.text(direction));
+      await tester.tap(find.byTooltip(direction));
       await tester.pumpAndSettle();
     }
-    expect(find.text(monthFormat.format(december)), findsOneWidget);
+    expect(monthHeading(december), findsNWidgets(2));
     expect(dayCell(decemberLast, marked: true), findsOneWidget);
     expect(dayCell(january, marked: true), findsNothing);
 
-    await tester.tap(find.text('Tháng sau'));
+    await tester.tap(find.byTooltip('Tháng sau'));
     await tester.pumpAndSettle();
-    expect(find.text(monthFormat.format(january)), findsOneWidget);
+    expect(monthHeading(january), findsNWidgets(2));
     expect(dayCell(january, marked: true), findsOneWidget);
     expect(dayCell(janSecond), findsOneWidget);
     const columns = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -420,19 +581,25 @@ void main() {
 
     await tester.tap(dayCell(january, marked: true));
     await tester.pumpAndSettle();
-    expect(find.text(dateFormat.format(january)), findsOneWidget);
-    expect(find.text('Ngày trước'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^${dateFormat.format(january)}')),
+      findsOneWidget,
+    );
+    expect(find.text('CN'), findsOneWidget);
     expect(find.text('Lịch giao năm'), findsOneWidget);
     expect(find.text('Kết thúc lúc 00:00'), findsNothing);
 
     await tester.tap(find.text('Tháng'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tháng trước'));
+    await tester.tap(find.byTooltip('Tháng trước'));
     await tester.pumpAndSettle();
-    expect(find.text(monthFormat.format(december)), findsOneWidget);
+    expect(monthHeading(december), findsNWidgets(2));
     await tester.tap(dayCell(decemberLast, marked: true));
     await tester.pumpAndSettle();
-    expect(find.text(dateFormat.format(decemberLast)), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^${dateFormat.format(decemberLast)}')),
+      findsOneWidget,
+    );
     expect(find.text('Kết thúc lúc 00:00'), findsOneWidget);
   });
   testWidgets('mở lần lặp và sửa hoặc xóa theo sự kiện gốc', (tester) async {
@@ -481,19 +648,20 @@ void main() {
     expect(markedDay, findsOneWidget);
     await tester.tap(markedDay);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ôn bài'));
     await tester.tap(find.text('Ôn bài'));
     await tester.pumpAndSettle();
     expect(find.text(dateFormat.format(today)), findsOneWidget);
     expect(find.text('09:00'), findsOneWidget);
 
-    await tester.tap(find.text('Xóa'));
+    await tester.tap(find.text('Xóa sự kiện'));
     await tester.pumpAndSettle();
     expect(find.text('Xóa cả chuỗi sự kiện?'), findsOneWidget);
     await tester.tap(find.text('Hủy'));
     await tester.pumpAndSettle();
     verifyNever(() => repository.delete(userId: 'u1', eventId: 'series'));
 
-    await tester.tap(find.text('Sửa'));
+    await tester.tap(find.text('Chỉnh sửa'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Thay đổi áp dụng cho cả chuỗi.'),
@@ -503,6 +671,7 @@ void main() {
       find.text(DateFormat('dd/MM/yyyy HH:mm').format(start)),
       findsOneWidget,
     );
+    await tester.ensureVisible(find.text('Hằng ngày'));
     await tester.tap(find.text('Hằng ngày'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hằng tuần').last);
@@ -521,7 +690,7 @@ void main() {
     ).called(1);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Không có sự kiện trong ngày này.'), findsOneWidget);
+    expect(find.text('0 lịch hẹn'), findsOneWidget);
   });
   testWidgets('lưu lịch hai tuần một lần, mở lần lặp rồi sửa và xóa cả chuỗi', (
     tester,
@@ -586,11 +755,17 @@ void main() {
     await _openCalendar(tester, repository);
 
     Future<void> tapText(String label) async {
-      await tester.tap(find.text(label).last);
+      final target = find.text(label).evaluate().isEmpty
+          ? find.byTooltip(label)
+          : find.text(label).last;
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
       await tester.pumpAndSettle();
     }
 
-    await tapText('Thêm sự kiện');
+    await tester.tap(find.byTooltip('Thêm sự kiện'));
+    await tester.pumpAndSettle();
     await tester.enterText(_titleField, 'Ôn định kỳ');
     await tapText('Tiếp tục');
     await tapText('Không lặp');
@@ -598,7 +773,8 @@ void main() {
       expect(find.text(repeat.label), findsWidgets);
     }
     await tapText('Hai tuần một lần');
-    await tapText('Lưu sự kiện');
+    await tapText('Thêm sự kiện');
+    await tapText('Hoàn tất');
     expect(events, hasLength(1));
     expect(find.text('Ôn định kỳ'), findsOneWidget);
 
@@ -610,6 +786,7 @@ void main() {
     await tapText('Tuần sau');
     await tapText('Ngày');
     expect(find.text('Ôn định kỳ'), findsOneWidget);
+    await tester.ensureVisible(find.text('Ôn định kỳ'));
     await tapText('Ôn định kỳ');
     expect(find.text('Chi tiết sự kiện'), findsOneWidget);
     final occurrenceDay = DateUtils.addDaysToDate(events.single.start, 14);
@@ -622,7 +799,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tapText('Sửa');
+    await tapText('Chỉnh sửa');
     expect(
       find.textContaining('Thay đổi áp dụng cho cả chuỗi.'),
       findsOneWidget,
@@ -637,12 +814,12 @@ void main() {
       findsOneWidget,
     );
 
-    await tapText('Xóa');
+    await tapText('Xóa sự kiện');
     expect(find.text('Xóa cả chuỗi sự kiện?'), findsOneWidget);
     await tapText('Xóa cả chuỗi');
     verify(() => repository.delete(userId: 'u1', eventId: 'series')).called(1);
     expect(events, isEmpty);
-    expect(find.text('Lịch học & Thời khóa biểu'), findsOneWidget);
+    expect(find.text('Lịch của bạn'), findsOneWidget);
     expect(find.text('Không có sự kiện trong ngày này.'), findsOneWidget);
   });
   testWidgets('từ chối quyền vẫn lưu sự kiện và giữ mức nhắc đã chọn', (
@@ -691,27 +868,32 @@ void main() {
       reminders: ScheduleReminders(notifications, now: () => DateTime(2000)),
     );
 
-    await tester.tap(find.text('Thêm sự kiện'));
+    await tester.tap(find.byTooltip('Thêm sự kiện'));
     await tester.pumpAndSettle();
     await tester.enterText(_titleField, 'Học nhóm');
     await tester.tap(find.text('Tiếp tục'));
     await tester.pumpAndSettle();
     expect(find.text('Nhắc trước'), findsOneWidget);
+    await tester.ensureVisible(find.text('Tắt'));
     await tester.tap(find.text('Tắt'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('15 phút').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Lưu sự kiện'));
+    await tester.tap(find.text('Thêm sự kiện').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hoàn tất'));
     await tester.pumpAndSettle();
     expect(find.text('Học nhóm'), findsOneWidget);
     expect(find.textContaining('Lời nhắc chưa được bật'), findsOneWidget);
     expect(events.single.reminder, ScheduleReminder.fifteenMinutes);
     verify(notifications.requestPermission).called(1);
     verifyNever(() => notifications.schedule(any(), any()));
-
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Học nhóm'));
     await tester.tap(find.text('Học nhóm'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sửa'));
+    await tester.tap(find.text('Chỉnh sửa'));
     await tester.pumpAndSettle();
     expect(find.text('15 phút'), findsOneWidget);
   });
@@ -740,12 +922,17 @@ void main() {
     );
 
     Future<void> tapText(String value) async {
-      await tester.tap(find.text(value).last);
+      final target = find.text(value).evaluate().isEmpty
+          ? find.byTooltip(value)
+          : find.text(value).last;
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
       await tester.pumpAndSettle();
     }
 
     await tapText('Ôn từ vựng');
-    await tapText('Sửa');
+    await tapText('Chỉnh sửa');
     expect(find.text('Nhắc trước'), findsOneWidget);
     expect(find.text('30 phút'), findsOneWidget);
     var current = ScheduleRepeat.weekly;
@@ -797,12 +984,18 @@ void main() {
     await _openCalendar(tester, repository);
 
     Future<void> tapText(String value) async {
-      await tester.tap(find.text(value).last);
+      final target = find.text(value).evaluate().isEmpty
+          ? find.byTooltip(value)
+          : find.text(value).last;
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
       await tester.pumpAndSettle();
     }
 
-    await tapText('Thêm sự kiện');
-    expect(find.textContaining('Bước 1/2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Thêm sự kiện'));
+    await tester.pumpAndSettle();
+    expect(_titleField, findsOneWidget);
     expect(find.text('Nhắc trước'), findsNothing);
     await tapText('Tiếp tục');
     expect(find.text('Vui lòng nhập tiêu đề.'), findsOneWidget);
@@ -813,30 +1006,38 @@ void main() {
     await tapText('Nâu');
     await tapText('Xanh dương');
     await tapText('Tiếp tục');
-    expect(find.textContaining('Bước 2/2'), findsOneWidget);
+    expect(find.text('Lặp lại'), findsOneWidget);
     expect(find.text('Nhắc trước'), findsOneWidget);
     expect(events, isEmpty);
-    await tapText('Quay lại');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(_notesField).controller!.text,
       metadata.notes,
     );
-    expect(find.text('Học tập'), findsOneWidget);
-    expect(find.text('Xanh dương'), findsOneWidget);
+    expect(find.byTooltip('Học tập'), findsOneWidget);
+    expect(find.byTooltip('Xanh dương'), findsOneWidget);
     await tapText('Tiếp tục');
-    await tapText('Lưu sự kiện');
+    await tapText('Thêm sự kiện');
+    await tapText('Hoàn tất');
+    final eventCard = find
+        .ancestor(of: find.text('Ôn chương 2'), matching: find.byType(Material))
+        .first;
+    expect(
+      tester.widget<Material>(eventCard).color,
+      Color.alphaBlend(const Color(0x2A2E6D93), const Color(0xfffffaf4)),
+    );
     expect(events.single.metadata, metadata);
-    final eventIcon = find.byIcon(Icons.menu_book_outlined);
-    expect(tester.widget<Icon>(eventIcon).color, const Color(0xFF2E6D93));
+    await tester.ensureVisible(find.text('Ôn chương 2'));
     await tapText('Ôn chương 2');
     expect(find.text(metadata.notes), findsOneWidget);
-    await tapText('Sửa');
+    await tapText('Chỉnh sửa');
     expect(
       tester.widget<TextField>(_notesField).controller!.text,
       metadata.notes,
     );
-    expect(find.text('Học tập'), findsOneWidget);
-    expect(find.text('Xanh dương'), findsOneWidget);
+    expect(find.byTooltip('Học tập'), findsOneWidget);
+    expect(find.byTooltip('Xanh dương'), findsOneWidget);
   });
 }
 
@@ -844,6 +1045,7 @@ Future<void> _openCalendar(
   WidgetTester tester,
   ScheduleRepository repository, {
   ScheduleReminders? reminders,
+  DateTime Function() now = DateTime.now,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -853,11 +1055,29 @@ Future<void> _openCalendar(
         if (reminders != null)
           scheduleRemindersProvider.overrideWithValue(reminders),
       ],
-      child: MaterialApp(
-        theme: ThemeData(splashFactory: InkRipple.splashFactory),
-        home: const StudyCalendarScreen(),
+      child: RepaintBoundary(
+        key: const ValueKey('preview-root'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          darkTheme: ThemeData.dark(),
+          theme: ThemeData(splashFactory: InkRipple.splashFactory),
+          home: StudyCalendarScreen(now: now),
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Future<void> selectDay(WidgetTester tester, DateTime day) async {
+  final target = find.text('${day.day}');
+  if (target.evaluate().isEmpty) {
+    await tester.fling(
+      find.text('T4'),
+      Offset(day.weekday == 1 ? -200 : 200, 0),
+      800,
+    );
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(target);
 }

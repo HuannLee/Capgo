@@ -133,12 +133,19 @@ void main() {
     _expectTodayCount(2);
 
     Future<void> tap(String label) async {
-      await tester.tap(find.text(label).last);
+      final finder = find.text(label).evaluate().isEmpty
+          ? find.byTooltip(label)
+          : find.text(label).last;
+      if (finder.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(finder);
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
       await tester.pumpAndSettle();
     }
 
     Future<void> back() async {
-      await tester.pageBack();
+      await Navigator.of(tester.element(find.byType(Scaffold).last)).maybePop();
       await tester.pumpAndSettle();
     }
 
@@ -151,13 +158,14 @@ void main() {
       'Học nhóm',
     );
     await tap('Tiếp tục');
-    await tap('Lưu sự kiện');
+    await tap('Thêm sự kiện');
+    await tap('Hoàn tất');
     await back();
     _expectTodayCount(3);
 
     await tap('Lịch học & Thời khóa biểu');
     await tap('Ôn mỗi ngày');
-    await tap('Sửa');
+    await tap('Chỉnh sửa');
     await tap('Hằng ngày');
     await tap('Hằng tuần');
     await tap('Lưu sự kiện');
@@ -167,7 +175,7 @@ void main() {
 
     await tap('Lịch học & Thời khóa biểu');
     await tap('Học nhóm');
-    await tap('Xóa');
+    await tap('Xóa sự kiện');
     await tap('Xóa');
     await back();
     _expectTodayCount(1);
